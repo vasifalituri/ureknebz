@@ -123,7 +123,7 @@ ol.steps{margin:0;padding-left:22px}ol.steps li{margin:0 0 8px;font-size:15px}
 </div>
 
 <div class="wrap">
-<header class="top"><div class="logo">Ürək<span>Nəbz</span></div><div class="ver">research prototype v0.4.5</div></header>
+<header class="top"><div class="logo">Ürək<span>Nəbz</span></div><div class="ver">research prototype v0.4.6</div></header>
 
 <section id="home" class="view on">
   <h1>Heart sounds + pulse wave</h1>
@@ -373,7 +373,7 @@ textarea.out{width:100%;height:160px;font:12px/1.4 ui-monospace,Consolas,monospa
 (() => {
 'use strict';
 const $ = s => document.querySelector(s);
-const APP_VER = '0.4.5';
+const APP_VER = '0.4.6';
 const views = ['home', 'rec', 'res', 'hist', 'diag', 'tset', 'tres', 'stage'];
 function show(id) { if (id !== 'diag' && D) stopDiag(); for (const v of views) $('#' + v).classList.toggle('on', v === id); if (id !== 'rec') window.scrollTo(0, 0); }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -1443,7 +1443,7 @@ async function logTest(raw, r) {
   const id = 't' + Date.now(), m = r.metrics, mi = raw.meta || {}, a = mi.audio || {};
   const e = {
     id, ts: raw.created, code: TEST.code, age: TEST.age, grip: raw.mode, cam: raw.cam, phone: TEST.phone, dur: TEST.dur,
-    label: r.label, score: r.score, ppgOk: !!r.ppg.ok, pcgOk: !!r.quality.pcgOk, ppgSQI: num(r.quality.ppg, 2), pcgSQI: num(r.quality.pcg, 2),
+    label: r.label, score: r.score, ppgOk: !!r.ppg.ok, pcgOk: !!(r.quality.pcgOk || r.quality.soundClear), ppgSQI: num(r.quality.ppg, 2), pcgSQI: num(r.quality.pcg, 2),
     hrPPG: num(m.hrPPG), hrPCG: num(m.hrPCG), delay: num(m.delayMed), s1s2: num(m.s1s2Med), def: Number.isFinite(m.deficitN) ? m.deficitN : null, method: r.anchor === 'sound' ? 'sound-anchored' : 'pulse',
     fps: num(mi.cameraFps), ec: a.echoCancellation ?? null, ns: a.noiseSuppression ?? null, agc: a.autoGainControl ?? null, app: APP_VER, rec: false, lock: mi.exposureLock ? (mi.exposureLock.locked ? 'on' : 'unsupported') : 'off',
   };

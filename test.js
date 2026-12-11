@@ -81,6 +81,20 @@ check('audio offset', { audioOffset: 120, seed: 11 }, 1);
       ok(near(m.s1s2Med, 287, 15), `real A52: S1-S2 ${m.s1s2Med.toFixed(0)} ~ 287`);
       ok(near(m.delayMed, 177, 25) && m.delayIQR < 50, `real A52: S1->pulse ${m.delayMed.toFixed(0)} ~ 177, spread ${m.delayIQR.toFixed(0)} ms`);
     },
+    // founder's phone, front camera, max brightness, exposure lock OFF, 2026-12-11 12:41. Clear S1/S2.
+    '20261211-1241-23090RA98G-front-lockoff.json': r => {
+      const m = r.metrics;
+      ok(r.label === 'fair' && r.anchor === 'sound', `real 12:41 lock off: fair, sound-anchored (got ${r.label}, ${r.anchor || 'pulse'})`);
+      ok(near(m.hrPCG, 65.3, 3) && near(m.hrPPG, m.hrPCG, 3), `real 12:41: HR sound ${m.hrPCG.toFixed(1)} / camera ${m.hrPPG.toFixed(1)}`);
+      ok(near(m.s1s2Med, 285, 15), `real 12:41: S1-S2 ${m.s1s2Med.toFixed(0)} ~ 285`);
+    },
+    // same phone, exposure lock ON, 2026-12-11 12:47. Sound perfectly regular (24 S1/S2 pairs), but the camera shows
+    // only a slow ~40/min sway and no pulse locked to S1: poor, no numbers, and the tip must be about the camera only.
+    '20261211-1247-23090RA98G-front-lockon.json': r => {
+      ok(r.label === 'poor', `real 12:47 lock on: poor (got ${r.label})`);
+      ok(r.quality.soundClear === true, 'real 12:47: sound recognised as clear');
+      ok(r.tips.includes('ppg_none') && !r.tips.includes('pcg_weak'), `real 12:47: camera tip only (got ${r.tips.join(',')})`);
+    },
   };
   for (const [file, check] of Object.entries(REAL)) {
     const p = path.join(dir, file);

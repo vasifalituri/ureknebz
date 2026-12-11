@@ -432,11 +432,14 @@ const DSP = (() => {
         out.ens.ppgStep = 10;
       }
     }
+    let soundClear = false;
     if (C && !pcgOk) {
       const f = pcgOnly(C);
       if (f) { out.pcgOnly = f; if (!P.ok) out.metrics.hrPCG = f.hr; }
       // clear heart sounds but a weak pulse wave: look for each pulse after its own S1
       const A = soundAnchored(raw.ppg, C);
+      // S1/S2 were found from the sound alone (regular systole/diastole rhythm), so the sound itself was clear
+      soundClear = !!A;
       if (A && A.ok) {
         const { SB, ch, pairs, good, share, T } = A, m = out.metrics;
         const d = good.map(p => p.ft - p.s1), s = good.map(p => p.s2 - p.s1);
@@ -470,7 +473,7 @@ const DSP = (() => {
 
     // quality verdict
     const ppgSQI = PP.ok ? PP.sqi : 0;
-    out.quality = { ppg: ppgSQI, pcg: pcgSQI, pcgOk, ensSNR: out.ensSNR || 0, anchor: out.anchor || 'pulse' };
+    out.quality = { ppg: ppgSQI, pcg: pcgSQI, pcgOk, soundClear: pcgOk || soundClear, ensSNR: out.ensSNR || 0, anchor: out.anchor || 'pulse' };
     out.score = Math.round(100 * (0.5 * ppgSQI + 0.5 * (pcgOk ? pcgSQI : 0)));
     // sound-anchored results are never better than "fair": the pulse wave itself was weak
     out.label = out.anchor === 'sound' ? 'fair' : P.ok && ppgSQI >= 0.75 && pcgOk && pcgSQI >= 0.75 ? 'good' : P.ok && pcgOk ? 'fair' : 'poor';
@@ -478,7 +481,7 @@ const DSP = (() => {
     else if (!P.ok) out.tips.push('ppg_none');
     else if (ppgSQI < 0.6) out.tips.push('ppg_unstable');
     if (!C) out.tips.push('pcg_none');
-    else if (!pcgOk) out.tips.push('pcg_weak');
+    else if (!pcgOk && !soundClear) out.tips.push('pcg_weak');
     return out;
   }
 
