@@ -99,8 +99,31 @@ ol.steps{margin:0;padding-left:22px}ol.steps li{margin:0 0 8px;font-size:15px}
   <div class="stBar"><button class="stBtn" id="bStPrev" aria-label="Earlier">◀</button><button class="stBtn" id="bStNext" aria-label="Later">▶</button><button class="stBtn" id="bStMode">Average heart cycle</button><button class="stBtn" id="bStPlay">Listen</button><span id="stRotate">Turn the phone sideways for the largest view.</span><p class="disc">Research prototype · does not diagnose · S1→pulse is relative to this phone</p></div>
 </div>
 
+<style>
+#chk{position:fixed;inset:0;background:#FFFFFF;z-index:15;overflow:auto;display:flex;flex-direction:column}
+#chk[hidden]{display:none}
+#chkLight{flex:0 0 34vh;background:#FFFFFF;display:flex;align-items:flex-end;justify-content:center;padding-bottom:8px;color:#9AA3AF;font-size:13px}
+#chkBody{flex:1;padding:0 18px 20px;max-width:680px;width:100%;margin:0 auto}
+#chkPhase{font-size:28px;font-weight:800;margin:2px 0}
+#chkSub{font-size:16px;color:var(--soft);margin-bottom:8px;min-height:24px}
+#chkCv{width:100%;height:120px;display:block;background:#FAFAF8;border-radius:12px;border:1px solid var(--line);margin:6px 0}
+#chkHow li{font-size:14px}
+</style>
+<div id="chk" hidden aria-live="polite">
+  <div id="chkLight">This white area lights up your finger</div>
+  <div id="chkBody">
+    <div id="chkPhase">Place your finger</div>
+    <div id="chkSub"></div>
+    <div class="flexrow"><div id="chkVidSlot"></div><div><span id="chkFinger" class="pill">Finger: —</span><span id="chkMic" class="pill">Sound: —</span></div></div>
+    <canvas id="chkCv" aria-label="Blue: live pulse wave from the camera. Red bars: heart-sound band energy"></canvas>
+    <p class="legend" style="margin:0 0 6px"><b class="b">Blue</b>: pulse wave, should be a regular wave. <b class="r">Red</b> bars: heart-sound band, should show regular peaks.</p>
+    <ol class="tips" id="chkHow"></ol>
+    <button class="btn sec" id="bChkCancel">Cancel</button>
+  </div>
+</div>
+
 <div class="wrap">
-<header class="top"><div class="logo">Ürək<span>Nəbz</span></div><div class="ver">research prototype v0.3.1</div></header>
+<header class="top"><div class="logo">Ürək<span>Nəbz</span></div><div class="ver">research prototype v0.3.2</div></header>
 
 <section id="home" class="view on">
   <h1>Heart sounds + pulse wave</h1>
@@ -257,7 +280,7 @@ textarea.out{width:100%;height:160px;font:12px/1.4 ui-monospace,Consolas,monospa
       <p class="legend"><b class="b">Blue</b>: raw red-channel brightness (0–255) of the camera image, last 10 s, no filtering. With a fingertip on the camera you should see a small regular wave at your pulse. Near 255 means overexposed; a jumpy line means the finger is moving.</p>
     </div>
     <h2>Report</h2>
-    <p class="hint">For a comparable report: tap “10-second check”, get into position during the 3 beeps, hold still until the double beep, then tap “Copy report”.</p>
+    <p class="hint">Tap “10-second check”. A full-screen guide opens: place your finger and the phone, and the check starts by itself (3 beeps, then 10 s, then a double beep). Then tap “Copy report”.</p>
     <button class="btn main" id="bDiagCheck">10-second check</button>
     <div id="dCheck"></div>
     <button class="btn sec" id="bDiagCopy">Copy report</button>
@@ -340,7 +363,7 @@ textarea.out{width:100%;height:160px;font:12px/1.4 ui-monospace,Consolas,monospa
 (() => {
 'use strict';
 const $ = s => document.querySelector(s);
-const APP_VER = '0.3.1';
+const APP_VER = '0.3.2';
 const views = ['home', 'rec', 'res', 'hist', 'diag', 'tset', 'tres', 'stage'];
 function show(id) { if (id !== 'diag' && D) stopDiag(); for (const v of views) $('#' + v).classList.toggle('on', v === id); if (id !== 'rec') window.scrollTo(0, 0); }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -640,6 +663,7 @@ function fitCanvas(cv, h) {
 async function stopDiag() {
   if (!D) return;
   const d = D; D = null; d.live = false;
+  $('#chk').hidden = true;
   try { d.stream && d.stream.getTracks().forEach(t => t.stop()); } catch (e) { }
   try { await d.ac.close(); } catch (e) { }
   try { d.wake && await d.wake.release(); } catch (e) { }
@@ -769,31 +793,93 @@ function diagStats(d) {
   $('#dRedTxt').textContent = Number.isFinite(r) ? `Red level ${fmt(r)} of 255 · ${r > 250 ? 'overexposed' : r < 35 ? 'too dark' : st.finger ? 'finger on camera' : 'finger not detected'}` + (Number.isFinite(st.frameJitterMs) ? ` · frame timing ±${fmt(st.frameJitterMs, 1)} ms` : '') : '';
   if (Number.isFinite(st.levelBandDb)) $('#dSpecTxt').textContent = `Average level (last 8 s), 20–150 Hz compared with 150–500 Hz: ${st.levelBandDb - st.level150to500Db >= 0 ? '+' : ''}${fmt(st.levelBandDb - st.level150to500Db, 1)} dB.`;
 }
-// 10-second check: 3 beeps to get into position, then 10 s of data for the report
+// 10-second check, guided like a real measurement: full-screen light, starts by itself once the
+// finger has covered the camera for 2 s, then 3 beeps and 10 s of data for the report
+const CHK_HOW = cam => [
+  cam === 'front' ? 'Hold the phone so the white area lights your finger. Put the pad of your index finger on the front camera (top edge of the screen) and cover it completely.'
+    : 'Cover both the rear camera and the flashlight with the pad of your index finger.',
+  'Pressure: as light as when you scroll on a screen. Do not press: pressing squeezes the blood out of the fingertip and the pulse wave disappears.',
+  'Press the bottom edge of the phone (the microphone) firmly against bare skin below the left nipple, and keep it there without sliding.',
+  'The check starts by itself when the finger is found. Do not talk or move until the double beep.',
+];
+function drawChk(d) {
+  const { c, w, h } = fitCanvas($('#chkCv'), 120), now = performance.now();
+  const r = d.red.filter(x => x.t > now - 5000);
+  if (r.length > 10) {
+    const v = r.map((x, i) => { let s = 0, k = 0; for (let j = Math.max(0, i - 12); j <= Math.min(r.length - 1, i + 12); j++) { s += r[j].r; k++; } return -(x.r - s / k); });
+    let mn = Infinity, mx = -Infinity; for (const y of v) { mn = Math.min(mn, y); mx = Math.max(mx, y); }
+    const sc = mx - mn || 1;
+    c.strokeStyle = C.blue; c.lineWidth = 2.5; c.beginPath();
+    r.forEach((x, i) => { const X = 6 + (x.t - (now - 5000)) / 5000 * (w - 12), Y = 8 + (1 - (v[i] - mn) / sc) * (h - 40); i ? c.lineTo(X, Y) : c.moveTo(X, Y); });
+    c.stroke();
+  }
+  const b = d.band.filter(x => x.t > now - 5000);
+  if (b.length > 2) {
+    const lo = -100, hi = Math.max(-40, ...b.map(x => x.db));
+    c.fillStyle = C.red;
+    for (const x of b) { const X = 6 + (x.t - (now - 5000)) / 5000 * (w - 12), hh = Math.max(1, (x.db - lo) / (hi - lo) * 24); c.fillRect(X, h - 2 - hh, 2, hh); }
+  }
+}
 async function runCheck() {
   const d = D; if (!d) return;
-  const box = $('#dCheck'), btn = $('#bDiagCheck');
-  btn.disabled = true; d.check = null;
-  for (let k = 3; k >= 1; k--) {
-    if (D !== d) return;
-    box.innerHTML = `<p class="banner file">Get into position: ${k}. Microphone on the chest, fingertip on the camera.</p>`;
-    beep(d.ac, 880, 0.12); await sleep(1000);
+  const btn = $('#bDiagCheck'), box = $('#dCheck'), ov = $('#chk');
+  btn.disabled = true; d.check = null; box.innerHTML = '';
+  const front = d.cam === 'front';
+  $('#chkLight').style.display = front ? '' : 'none';
+  $('#chkHow').innerHTML = CHK_HOW(d.cam).map(x => `<li>${x}</li>`).join('');
+  const vid = $('#dVid'), home = vid.parentNode, next = vid.nextSibling;
+  $('#chkVidSlot').appendChild(vid); vid.play().catch(() => { });
+  const putBack = () => { home.insertBefore(vid, next); vid.play().catch(() => { }); };
+  ov.hidden = false; window.scrollTo(0, 0);
+  if (front && !isIOS && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => { });
+  const K = d.chk = { cancel: false };
+  const alive = () => D === d && !K.cancel;
+  const ph = (a, b) => { $('#chkPhase').textContent = a; $('#chkSub').textContent = b || ''; };
+  const paint = () => {
+    if (!alive()) return;
+    const f = $('#chkFinger'); f.textContent = d.finger ? 'Finger: on camera' : 'Finger: not detected'; f.className = 'pill ' + (d.finger ? 'ok' : 'no');
+    const st = d.stats, rh = st.patternStrength >= 0.3, m = $('#chkMic');
+    m.textContent = rh ? 'Sound: regular peaks' : 'Sound: no rhythm yet'; m.className = 'pill ' + (rh ? 'ok' : '');
+    drawChk(d); requestAnimationFrame(paint);
+  };
+  requestAnimationFrame(paint);
+  // 1) wait until the finger has been on the camera for 2 s (at most 20 s)
+  const w0 = performance.now(); let since = null, noFinger = false;
+  while (alive()) {
+    const t = performance.now();
+    if (d.finger) { if (since == null) since = t; if (t - since >= 2000) break; } else since = null;
+    if (t - w0 > 20000) { noFinger = true; break; }
+    ph('Place your finger', since != null ? 'Finger found: keep it there…' : 'Cover the camera completely, lightly, with the pad of your index finger.');
+    await sleep(100);
   }
+  // 2) three beeps, 3) ten seconds of data
+  for (let k = 3; k >= 1 && alive(); k--) { ph('Hold still: ' + k, 'Microphone firmly on bare skin over the heart. Do not talk.'); beep(d.ac, 880, 0.12); await sleep(1000); }
   const a = performance.now();
-  while (performance.now() - a < 10000) {
-    if (D !== d) return;
-    box.innerHTML = `<p class="banner file">Hold still: ${Math.ceil((10000 - (performance.now() - a)) / 1000)} s</p>`;
+  while (alive() && performance.now() - a < 10000) {
+    ph('Checking: ' + Math.ceil((10000 - (performance.now() - a)) / 1000) + ' s', d.finger ? 'Hold still. Do not talk.' : 'Finger slipped: cover the camera again, lightly.');
     await sleep(200);
   }
+  const done = alive();
+  ov.hidden = true; putBack();
+  try { if (document.fullscreenElement) await document.exitFullscreen(); } catch (e) { }
+  btn.disabled = false;
+  if (!done) { if (D === d) box.innerHTML = '<p class="hint">Check cancelled.</p>'; return; }
   beep(d.ac, 660, 0.12); beep(d.ac, 990, 0.16, 0.18);
   const st = d.check = winStats(d, a, performance.now());
-  d.check.at = new Date().toISOString();
-  const pk = st.peaksAboveBgDb, fsh = st.fingerShare;
-  box.innerHTML = `<div class="card"><h3>10-second check</h3><ul class="tips">
-    <li>Heart-sound band: ${Number.isFinite(pk) ? `${fmt(pk, 1)} dB peaks above background (${peakWord(pk)})` : 'no data'}; repeating pattern ${st.patternStrength >= 0.3 ? `every ${fmt(st.patternPeriodS, 2)} s` : 'not found'}.</li>
-    <li>Finger detected on the camera ${Number.isFinite(fsh) ? fmt(fsh * 100) + '% of the time' : '—'}; ${Number.isFinite(st.fps) ? fmt(st.fps, 1) + ' fps' : 'no frames'}.</li>
-  </ul><p class="hint">Now tap “Copy report”. The report includes this check.</p></div>`;
-  btn.disabled = false; btn.textContent = 'Repeat 10-second check';
+  st.at = new Date().toISOString(); st.fingerWaitS = Math.round((a - w0) / 100) / 10 - 3; st.startedWithoutFinger = noFinger;
+  const pk = st.peaksAboveBgDb, rh = st.patternStrength >= 0.3, fsh = st.fingerShare;
+  const tips = [];
+  if (noFinger) tips.push('The finger was not detected within 20 s, so the check started anyway.');
+  if (!Number.isFinite(pk) || pk < 3) tips.push('Sound: no heart sounds reached the microphone. Press the bottom edge of the phone firmly against bare skin below the left nipple.');
+  else if (!rh) tips.push(`Sound: loud (${fmt(pk, 1)} dB) but irregular peaks. Most likely rubbing, movement, breathing noise or talking, not heart sounds. Keep the phone pressed firmly and completely still.`);
+  else tips.push(`Sound: regular peaks every ${fmt(st.patternPeriodS, 2)} s (about ${fmt(60 / st.patternPeriodS)} per minute). If this is close to your pulse, heart sounds are reaching the microphone.`);
+  if (Number.isFinite(fsh) && fsh < 0.8) tips.push(`Camera: the finger covered the camera only ${fmt(fsh * 100)}% of the time. Cover it completely and keep the finger still, without pressing.`);
+  else if (Number.isFinite(fsh)) tips.push(`Camera: finger on the camera ${fmt(fsh * 100)}% of the time.`);
+  if (Number.isFinite(st.fps) && st.fps < 25) tips.push(`Camera: only ${fmt(st.fps, 1)} frames per second. The camera slows down in the dark: set screen brightness to maximum${front ? '' : ' and check that the flashlight is on'}.`);
+  const good = rh && pk >= 6 && Number.isFinite(fsh) && fsh >= 0.8;
+  box.innerHTML = `<div class="card"><h3>10-second check: ${good ? 'looks good' : 'repeat it'}</h3><ul class="tips">${tips.map(x => `<li>${esc(x)}</li>`).join('')}</ul><p class="hint">Tap “Copy report” and send it. The report includes this check.</p></div>`;
+  btn.textContent = 'Repeat 10-second check';
+  try { navigator.vibrate && navigator.vibrate(150); } catch (e) { }
 }
 function renderDiagTables() {
   const d = D, a = d.info.audio || {}, vs = d.info.video || {};
@@ -868,7 +954,7 @@ function diagReport() {
   if (!d) return null;
   const r2 = v => Number.isFinite(v) ? Math.round(v * 100) / 100 : null;
   const pack = st => ({
-    windowS: st.windowS, at: st.at,
+    windowS: st.windowS, at: st.at, fingerWaitS: st.fingerWaitS, startedWithoutFinger: st.startedWithoutFinger,
     band20to150: { medianDb: r2(st.bandMedianDb), p95Db: r2(st.bandP95Db), peaksAboveBackgroundDb: r2(st.peaksAboveBgDb), patternPeriodS: r2(st.patternPeriodS), patternStrength: r2(st.patternStrength) },
     avgLevelDb: { below20: r2(st.levelSubDb), band20to150: r2(st.levelBandDb), band150to500: r2(st.level150to500Db) },
     camera: { fps: r2(st.fps), frameJitterMs: r2(st.frameJitterMs), redMean: r2(st.redMean), greenMean: r2(st.greenMean), imageSpread: r2(st.imageSpread), fingerShare: r2(st.fingerShare) },
@@ -1443,6 +1529,7 @@ $('#bDiag').onclick = () => { show('diag'); $('#diagBody').hidden = true; $('#bD
 $('#bDiagGo').onclick = () => startDiag();
 $('#bDiagCopy').onclick = () => copyReport();
 $('#bDiagCheck').onclick = () => runCheck();
+$('#bChkCancel').onclick = () => { if (D && D.chk) D.chk.cancel = true; };
 $('#bDiagBack').onclick = () => show('home');
 $('#bDemo').onclick = () => { TEST = null; openResult(DSP.simulate({ seed: (Math.random() * 1e9) | 0, hr: 64 + Math.round(Math.random() * 16) })); };
 $('#bOpen').onclick = () => $('#fileIn').click();

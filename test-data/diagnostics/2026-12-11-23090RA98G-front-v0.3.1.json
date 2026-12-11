@@ -1,0 +1,28 @@
+{
+  "app": "UrekNebz", "kind": "diagnostics", "appVersion": "0.3.1", "created": "2026-12-11T04:55:08.282Z",
+  "userAgent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36",
+  "model": "23090RA98G", "secureContext": true,
+  "microphone": {
+    "requested": { "echoCancellation": false, "noiseSuppression": false, "autoGainControl": false, "channelCount": 1 },
+    "applied": { "sampleRate": 48000, "sampleSize": 16, "channelCount": 1, "echoCancellation": false, "noiseSuppression": false, "autoGainControl": false, "latency": 0.04 },
+    "label": "Default", "audioContextRate": 48000, "baseLatency": 0.005333333333333333, "audioWorklet": true
+  },
+  "camera": {
+    "which": "front", "applied": { "width": 240, "height": 320, "frameRate": 30, "facingMode": "user", "resizeMode": "none" },
+    "label": "camera 1, facing front", "torchAvailable": false, "torchOn": false, "requestVideoFrameCallback": true
+  },
+  "timestampSource": "camera capture time",
+  "check10s": {
+    "windowS": 10.1, "at": "2026-12-11T04:54:25.148Z",
+    "band20to150": { "medianDb": -50.21, "p95Db": -31.31, "peaksAboveBackgroundDb": 18.9, "patternPeriodS": 0.34, "patternStrength": 0.08 },
+    "avgLevelDb": { "below20": -81.14, "band20to150": -53.64, "band150to500": -48.15 },
+    "camera": { "fps": 22.67, "frameJitterMs": 32.53, "redMean": 189.6, "greenMean": 141.59, "imageSpread": 18.54, "fingerShare": 0.48 }
+  },
+  "last10s": {
+    "windowS": 10,
+    "band20to150": { "medianDb": -60.38, "p95Db": -56.62, "peaksAboveBackgroundDb": 3.76, "patternPeriodS": 0.34, "patternStrength": 0.18 },
+    "avgLevelDb": { "below20": -109.21, "band20to150": -72.75, "band150to500": -67.35 },
+    "camera": { "fps": 25.6, "frameJitterMs": 10.17, "redMean": 194.67, "greenMean": 138.65, "imageSpread": 14.78, "fingerShare": 0.75 }
+  },
+  "_note": "Founder was unsure when to start/stop and how hard to press the finger. Check: loud but irregular sound peaks (no rhythm), finger on camera 48% of frames, 22.7 fps. Led to the guided check in v0.3.2."
+}
