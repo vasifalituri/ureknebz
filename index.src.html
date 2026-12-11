@@ -123,7 +123,7 @@ ol.steps{margin:0;padding-left:22px}ol.steps li{margin:0 0 8px;font-size:15px}
 </div>
 
 <div class="wrap">
-<header class="top"><div class="logo">Ürək<span>Nəbz</span></div><div class="ver">research prototype v0.4.3</div></header>
+<header class="top"><div class="logo">Ürək<span>Nəbz</span></div><div class="ver">research prototype v0.4.4</div></header>
 
 <section id="home" class="view on">
   <h1>Heart sounds + pulse wave</h1>
@@ -275,6 +275,12 @@ textarea.out{width:100%;height:160px;font:12px/1.4 ui-monospace,Consolas,monospa
     </div>
     <h2>Camera</h2>
     <div class="card" style="overflow-x:auto"><table class="tbl" id="dCam"></table></div>
+    <div class="card">
+      <h3>Experiment: lock exposure</h3>
+      <p class="hint" style="margin-top:0">The camera keeps adjusting its brightness by itself, which may hide part of the pulse wave. When this is on, the 10-second check locks exposure and white balance once your finger is on the camera, and unlocks them afterwards. Measurements are not affected.</p>
+      <div class="seg" id="segLock"><button data-v="off">Off</button><button data-v="on">On</button></div>
+      <p class="hint" id="lockCaps"></p>
+    </div>
     <div class="fig">
       <div class="flexrow" style="padding:2px 4px 8px"><video id="dVid" playsinline muted autoplay></video><div><div class="lbl" style="margin:0">Measured frame rate</div><div class="big" id="dFps">—</div><div class="hint" id="dRedTxt" style="margin:0"></div></div></div>
       <canvas id="dRed" aria-label="Raw red channel of the camera over the last 10 seconds"></canvas>
@@ -364,7 +370,7 @@ textarea.out{width:100%;height:160px;font:12px/1.4 ui-monospace,Consolas,monospa
 (() => {
 'use strict';
 const $ = s => document.querySelector(s);
-const APP_VER = '0.4.3';
+const APP_VER = '0.4.4';
 const views = ['home', 'rec', 'res', 'hist', 'diag', 'tset', 'tres', 'stage'];
 function show(id) { if (id !== 'diag' && D) stopDiag(); for (const v of views) $('#' + v).classList.toggle('on', v === id); if (id !== 'rec') window.scrollTo(0, 0); }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -489,6 +495,7 @@ function trackInfo(stream) {
     video: vt ? pick(vt.getSettings(), ['width', 'height', 'frameRate', 'facingMode', 'torch', 'resizeMode']) : null,
     videoLabel: vt ? vt.label : '',
     torchAvailable: !!vc.torch,
+    videoCaps: { exposureMode: vc.exposureMode || null, whiteBalanceMode: vc.whiteBalanceMode || null, focusMode: vc.focusMode || null, exposureCompensation: vc.exposureCompensation || null },
   };
 }
 
@@ -880,6 +887,8 @@ async function runCheck() {
     ph('Place your finger', since != null ? 'Finger found: keep it there…' : 'Cover the camera completely, lightly, with the pad of your index finger.');
     await sleep(100);
   }
+  let lockInfo = null;
+  if (EXP.lock && alive()) lockInfo = await exposureLock(d, true);
   // 2) three beeps, 3) ten seconds of data
   for (let k = 3; k >= 1 && alive(); k--) { ph('Hold still: ' + k, 'Microphone firmly on bare skin over the heart. Do not talk.'); beep(d.ac, 880, 0.12); await sleep(1000); }
   const a = performance.now();
@@ -888,6 +897,7 @@ async function runCheck() {
     await sleep(200);
   }
   const done = alive();
+  if (lockInfo && D === d) await exposureLock(d, false);
   ov.hidden = true; putBack();
   try { if (document.fullscreenElement) await document.exitFullscreen(); } catch (e) { }
   btn.disabled = false;
@@ -906,6 +916,8 @@ async function runCheck() {
   else tips.push(`Sound: regular peaks every ${fmt(st.patternPeriodS, 2)} s (about ${fmt(60 / st.patternPeriodS)} per minute). If this is close to your pulse, heart sounds are reaching the microphone.`);
   if (Number.isFinite(fsh) && fsh < 0.8) tips.push(`Camera: the finger covered the camera only ${fmt(fsh * 100)}% of the time. Cover it completely and keep the finger still, without pressing.`);
   else if (Number.isFinite(fsh)) tips.push(`Camera: finger on the camera ${fmt(fsh * 100)}% of the time.`);
+  st.exposureLock = lockInfo;
+  if (EXP.lock) tips.push(lockInfo && lockInfo.locked ? `Exposure locked during the check (exposure: ${lockInfo.exposureMode || '?'}, white balance: ${lockInfo.whiteBalanceMode || '?'}).` : 'Exposure lock was requested, but this camera does not support it.');
   if (Number.isFinite(st.fps) && st.fps < 25) tips.push(`Camera: only ${fmt(st.fps, 1)} frames per second. The camera slows down in the dark: set screen brightness to maximum${front ? '' : ' and check that the flashlight is on'}.`);
   const good = rh && pk >= 6 && Number.isFinite(fsh) && fsh >= 0.8;
   box.innerHTML = `<div class="card"><h3>10-second check: ${good ? 'looks good' : 'repeat it'}</h3><ul class="tips">${tips.map(x => `<li>${esc(x)}</li>`).join('')}</ul><p class="hint">Tap “Copy report” and send it. The report includes this check.</p></div>`;
@@ -973,6 +985,21 @@ async function findLens() {
   await startDiag();
 }
 
+// exposure / white-balance lock experiment (diagnostics only)
+const EXP = { lock: false };
+bindSeg('#segLock', 'lock', x => x === 'on', EXP);
+async function exposureLock(d, on) {
+  const vt = d.stream && d.stream.getVideoTracks()[0];
+  if (!vt || !vt.getCapabilities) return { locked: false };
+  const c = vt.getCapabilities(), adv = [];
+  const want = on ? 'manual' : 'continuous';
+  if ((c.exposureMode || []).includes(want)) adv.push({ exposureMode: want });
+  if ((c.whiteBalanceMode || []).includes(want)) adv.push({ whiteBalanceMode: want });
+  if (!adv.length) return { locked: false };
+  try { await vt.applyConstraints({ advanced: adv }); } catch (e) { return { locked: false, error: e.name }; }
+  const st = vt.getSettings();
+  return { locked: on, exposureMode: st.exposureMode || null, whiteBalanceMode: st.whiteBalanceMode || null };
+}
 function renderDiagTables() {
   const d = D, a = d.info.audio || {}, vs = d.info.video || {};
   const want = (k, label) => {
@@ -986,7 +1013,8 @@ function renderDiagTables() {
     `<tr><td>Sample rate</td><td>—</td><td>${a.sampleRate ? esc(a.sampleRate) + ' Hz' : 'not reported'} (audio engine ${esc(d.ac.sampleRate)} Hz)</td></tr>` +
     `<tr><td>Recorder</td><td>AudioWorklet</td><td class="${d.worklet ? 'st-ok' : 'st-warn'}">${d.worklet ? 'AudioWorklet' : 'fallback (older method)'}</td></tr>` +
     `<tr><td>Microphone</td><td>—</td><td>${esc(d.info.audioLabel || '—')}</td></tr>`;
-  const rvfc = 'requestVideoFrameCallback' in HTMLVideoElement.prototype;
+  const rvfc = 'requestVideoFrameCallback' in HTMLVideoElement.prototype, vc = d.info.videoCaps || {};
+  $('#lockCaps').textContent = 'This camera offers exposure modes: ' + ((vc.exposureMode || []).join(', ') || 'none') + '; white balance modes: ' + ((vc.whiteBalanceMode || []).join(', ') || 'none') + '.';
   const torchTxt = d.cam === 'front' ? ['not used (screen light)', ''] : d.torch ? ['on', 'st-ok'] : ['not available: measure in bright light', 'st-dev'];
   $('#dCam').innerHTML = `<tr><th>Setting</th><th>Requested</th><th>Applied</th></tr>` +
     `<tr><td>Camera</td><td>${d.cam === 'front' ? 'front' : 'rear'}</td><td>${esc(vs.facingMode || '')} ${esc(d.info.videoLabel || '')}</td></tr>` +
@@ -1046,7 +1074,7 @@ function diagReport() {
   if (!d) return null;
   const r2 = v => Number.isFinite(v) ? Math.round(v * 100) / 100 : null;
   const pack = st => ({
-    windowS: st.windowS, at: st.at, fingerWaitS: st.fingerWaitS, startedWithoutFinger: st.startedWithoutFinger, trace: st.trace,
+    windowS: st.windowS, at: st.at, exposureLock: st.exposureLock || null, fingerWaitS: st.fingerWaitS, startedWithoutFinger: st.startedWithoutFinger, trace: st.trace,
     band20to150: { medianDb: r2(st.bandMedianDb), p95Db: r2(st.bandP95Db), peaksAboveBackgroundDb: r2(st.peaksAboveBgDb), patternPeriodS: r2(st.patternPeriodS), patternStrength: r2(st.patternStrength) },
     avgLevelDb: { below20: r2(st.levelSubDb), band20to150: r2(st.levelBandDb), band150to500: r2(st.level150to500Db) },
     camera: { fps: r2(st.fps), frameJitterMs: r2(st.frameJitterMs), redMean: r2(st.redMean), greenMean: r2(st.greenMean), imageSpread: r2(st.imageSpread), fingerShare: r2(st.fingerShare), pulseAmp: r2(st.pulseAmp), redClipShare: r2(st.redClipShare) },
@@ -1055,7 +1083,7 @@ function diagReport() {
     app: 'UrekNebz', kind: 'diagnostics', appVersion: APP_VER, created: new Date().toISOString(),
     userAgent: navigator.userAgent, model: MODEL, secureContext: window.isSecureContext,
     microphone: { requested: AUDIO_REQ, applied: d.info.audio, label: d.info.audioLabel, audioContextRate: d.ac.sampleRate, baseLatency: d.ac.baseLatency ?? null, audioWorklet: d.worklet },
-    camera: { which: d.cam, applied: d.info.video, label: d.info.videoLabel, torchAvailable: d.info.torchAvailable, torchOn: d.torch, requestVideoFrameCallback: 'requestVideoFrameCallback' in HTMLVideoElement.prototype },
+    camera: { which: d.cam, applied: d.info.video, label: d.info.videoLabel, torchAvailable: d.info.torchAvailable, torchOn: d.torch, capabilities: d.info.videoCaps, requestVideoFrameCallback: 'requestVideoFrameCallback' in HTMLVideoElement.prototype },
     timestampSource: d.tsSource || null,
     devices: d.devices || null,
     check10s: d.check ? pack(d.check) : null,

@@ -1,0 +1,15 @@
+{
+  "model": "23090RA98G (Redmi Note 13 Pro+)", "appVersion": "0.4.3",
+  "devices": ["audio: Default", "audio: Speakerphone", "audio: Headset earpiece", "video: camera 1, facing front", "video: camera 0, facing back"],
+  "front_2026-12-11T07:29:59Z": {
+    "band20to150": { "peaksAboveBackgroundDb": 21.85, "patternPeriodS": 0.8, "patternStrength": 0.64 },
+    "camera": { "fps": 29.94, "frameJitterMs": 4.09, "redMean": 189.11, "greenMean": 113.02, "imageSpread": 1.94, "fingerShare": 1, "pulseAmp": 2.95, "redClipShare": 0 },
+    "observation": "Screen brightness at maximum: 30 fps (25 before). After the finger settles (~0.6 s) red/green stay within ~1 level, with abrupt 1-2 level steps about once per second (likely automatic exposure), no smooth pulse visible in the raw trace. pulseAmp mostly from the first 0.6 s."
+  },
+  "rear_2026-12-11T07:33:53Z": {
+    "band20to150": { "peaksAboveBackgroundDb": 16.05, "patternPeriodS": 0.76, "patternStrength": 0.7 },
+    "camera": { "fps": 29.89, "frameJitterMs": 4.86, "redMean": 148.2, "greenMean": 71.04, "imageSpread": 17.98, "fingerShare": 1, "pulseAmp": 1.9, "redClipShare": 0 },
+    "observation": "Only one rear camera exposed to the browser (main lens, far from the flashlight); torch on but its light barely reaches the fingertip. Slow 10-30 level drifts from finger movement, no clear pulse. Rear camera not usable on this phone in the browser."
+  },
+  "_note": "Full reports with raw traces were pasted in the conversation on 2026-12-11; this file keeps the summary."
+}
