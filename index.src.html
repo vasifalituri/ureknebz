@@ -123,7 +123,7 @@ ol.steps{margin:0;padding-left:22px}ol.steps li{margin:0 0 8px;font-size:15px}
 </div>
 
 <div class="wrap">
-<header class="top"><div class="logo">Ürək<span>Nəbz</span></div><div class="ver">research prototype v0.4</div></header>
+<header class="top"><div class="logo">Ürək<span>Nəbz</span></div><div class="ver">research prototype v0.4.1</div></header>
 
 <section id="home" class="view on">
   <h1>Heart sounds + pulse wave</h1>
@@ -257,6 +257,7 @@ textarea.out{width:100%;height:160px;font:12px/1.4 ui-monospace,Consolas,monospa
       <button data-v="rear">Rear camera + flashlight</button>
     </div>
     <p class="hint">Set screen brightness to maximum. Then put the microphone on bare skin over the heart and your fingertip on the camera, as in a real measurement.</p>
+    <div id="lensBox"></div>
   </div>
   <button class="btn main" id="bDiagGo">Start diagnostics</button>
   <div id="diagErr"></div>
@@ -363,7 +364,7 @@ textarea.out{width:100%;height:160px;font:12px/1.4 ui-monospace,Consolas,monospa
 (() => {
 'use strict';
 const $ = s => document.querySelector(s);
-const APP_VER = '0.4';
+const APP_VER = '0.4.1';
 const views = ['home', 'rec', 'res', 'hist', 'diag', 'tset', 'tres', 'stage'];
 function show(id) { if (id !== 'diag' && D) stopDiag(); for (const v of views) $('#' + v).classList.toggle('on', v === id); if (id !== 'rec') window.scrollTo(0, 0); }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -397,7 +398,7 @@ function bindSeg(id, key, conv = x => x, obj = set, onChange) {
   painters.push(paint); paint();
 }
 bindSeg('#segGrip', 'grip'); bindSeg('#segCam', 'cam'); bindSeg('#segDur', 'dur', Number);
-bindSeg('#segCamD', 'cam', x => x, set, () => { if (D) startDiag(); });
+bindSeg('#segCamD', 'cam', x => x, set, () => { if (D) startDiag(); else renderLenses(); });
 bindSeg('#segGripT', 'grip'); bindSeg('#segCamT', 'cam'); bindSeg('#segDurT', 'dur', Number);
 const TS = Object.assign({ code: '', age: '', phone: '' }, store.get('urek.testset', {})); // test setup form
 bindSeg('#segAge', 'age', x => x, TS, () => store.set('urek.testset', TS));
@@ -415,7 +416,7 @@ function renderHow() {
   $('#howTo').innerHTML = s.map(x => `<li>${x}</li>`).join('');
   $('#camHint').textContent = isIOS
     ? (set.cam === 'rear' ? 'On iPhone the browser cannot turn on the flashlight: measure in a bright room or try the front camera.' : 'On iPhone the screen cannot light the area next to the front camera; if results are poor, try the rear camera in a bright room.')
-    : (set.cam === 'front' ? 'On Android the measurement runs full screen so the area next to the camera also gives white light.' : '');
+    : (set.cam === 'front' ? 'On Android the measurement runs full screen so the area next to the camera also gives white light.' : set.rearId ? 'Rear lens: the one chosen in Phone diagnostics.' : 'If your phone has several rear cameras, choose the one next to the flashlight in Phone diagnostics.');
 }
 renderHow();
 // phone model: Chrome hides it in the user agent, so ask the client hints API first
@@ -448,9 +449,13 @@ registerProcessor('urek-rec',Rec);`;
 // shared by the measurement and the diagnostics screen, so both test the same setup
 const AUDIO_REQ = { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 };
 function getMedia(cam, ms = 10000) {
-  const p = navigator.mediaDevices.getUserMedia({
-    audio: AUDIO_REQ,
-    video: { facingMode: cam === 'front' ? 'user' : { ideal: 'environment' }, width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 30 } },
+  const video = { width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 30 } };
+  const lens = cam === 'rear' && set.rearId;
+  if (lens) video.deviceId = { exact: set.rearId }; else video.facingMode = cam === 'front' ? 'user' : { ideal: 'environment' };
+  const p = navigator.mediaDevices.getUserMedia({ audio: AUDIO_REQ, video }).catch(e => {
+    // the chosen lens is gone (other phone, reset browser): forget it and use the default rear camera
+    if (lens && (e.name === 'OverconstrainedError' || e.name === 'NotFoundError')) { set.rearId = ''; store.set('urek.set', set); return getMedia(cam, ms); }
+    throw e;
   });
   return new Promise((res, rej) => {
     let late = false;
@@ -743,7 +748,7 @@ async function startDiagInner() {
   $('#diagBody').hidden = false;
   $('#bDiagGo').textContent = 'Restart diagnostics';
   $('#dCheck').innerHTML = ''; $('#bDiagCheck').disabled = false;
-  renderDiagTables();
+  renderDiagTables(); renderLenses();
   let lastStats = 0;
   const loop = () => {
     if (!d.live) return;
@@ -899,6 +904,67 @@ async function runCheck() {
   btn.textContent = 'Repeat 10-second check';
   try { navigator.vibrate && navigator.vibrate(150); } catch (e) { }
 }
+// ---------- rear lens choice: phones with several rear cameras ----------
+// The browser's default rear camera can be a lens far from the flashlight. The user can pick the lens
+// next to the flashlight (or let the app find it); the choice is kept on this phone.
+async function rearLenses() {
+  let devs = [];
+  try { devs = (await navigator.mediaDevices.enumerateDevices()).filter(x => x.kind === 'videoinput'); } catch (e) { }
+  const back = devs.filter(x => /back|rear|environment/i.test(x.label));
+  return (back.length ? back : devs.filter(x => !/front|user/i.test(x.label))).map((x, i) => ({ id: x.deviceId, label: x.label || 'camera ' + (i + 1), n: i + 1 }));
+}
+let lensResult = ''; // last "Find" result, kept across redraws
+async function renderLenses() {
+  const box = $('#lensBox');
+  if (set.cam !== 'rear') { box.innerHTML = ''; return; }
+  const L = D ? await rearLenses() : [];
+  if (!D) { box.innerHTML = '<p class="hint">Rear lens: start diagnostics to see this phone’s rear cameras.</p>'; return; }
+  if (L.length < 2) { box.innerHTML = `<p class="hint">Rear lens: this phone shows ${L.length ? 'one rear camera' : 'no separate rear cameras'} to the browser.</p>`; return; }
+  if (set.rearId && !L.some(x => x.id === set.rearId)) { set.rearId = ''; store.set('urek.set', set); }
+  box.innerHTML = `<p class="lbl" style="margin-top:14px">Rear lens</p>
+    <p class="hint" style="margin-top:0">This phone has ${L.length} rear cameras. Use the one next to the flashlight. Cover that lens with your fingertip and tap “Find”, or pick a lens and watch the preview turn red.</p>
+    <button class="btn sec" id="bLensFind">Find the lens next to the flashlight</button>
+    <div class="seg" id="segLens" style="grid-template-columns:1fr 1fr">
+      <button data-id="" aria-pressed="${!set.rearId}">Automatic</button>
+      ${L.map(x => `<button data-id="${esc(x.id)}" aria-pressed="${set.rearId === x.id}">Lens ${x.n}<br><small style="font-weight:500">${esc(x.label)}</small></button>`).join('')}
+    </div><div id="lensRes">${lensResult}</div>`;
+  $('#segLens').onclick = e => { const b = e.target.closest('button'); if (!b) return; lensResult = ''; set.rearId = b.dataset.id; store.set('urek.set', set); startDiag(); };
+  $('#bLensFind').onclick = findLens;
+}
+async function findLens() {
+  const L = await rearLenses();
+  if (!L.length) return;
+  await stopDiag();
+  const res = [], v = $('#dVid'), out = $('#lensRes') || $('#diagErr');
+  const cv = document.createElement('canvas'); cv.width = 40; cv.height = 30;
+  const cx = cv.getContext('2d', { willReadFrequently: true });
+  for (const x of L) {
+    if (out) out.innerHTML = `<p class="hint">Keep your fingertip on the lens next to the flashlight. Testing lens ${x.n} of ${L.length}…</p>`;
+    let st = null;
+    try {
+      st = await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: x.id }, width: { ideal: 320 }, height: { ideal: 240 } } });
+      const torch = await torchOn(st.getVideoTracks()[0]);
+      v.srcObject = st; await v.play().catch(() => { });
+      await sleep(1300);
+      const f = [];
+      for (let k = 0; k < 10; k++) { await sleep(60); try { f.push(sampleFrame(cx, v)); } catch (e) { } }
+      res.push({ x, torch, finger: f.filter(q => q.finger).length / Math.max(1, f.length), r: DSP.mean(f.map(q => q.r)), g: DSP.mean(f.map(q => q.g)) });
+    } catch (e) { res.push({ x, err: e.name || 'error' }); }
+    if (st) st.getTracks().forEach(t => t.stop());
+    v.srcObject = null;
+  }
+  const score = q => q.err ? -1 : q.finger * 10 + (q.torch ? 1 : 0) + Math.min(3, q.r / (q.g + 1)) / 3;
+  const best = res.slice().sort((a, b) => score(b) - score(a))[0];
+  const found = best && !best.err && best.finger >= 0.5;
+  if (found) { set.rearId = best.x.id; store.set('urek.set', set); }
+  lensResult = `<div class="card"><h3>${found ? `Lens ${best.x.n} sees your finger: chosen` : 'No lens saw a fingertip'}</h3>
+    <table class="tbl"><tr><th>Lens</th><th>Finger</th><th>Flashlight</th><th class="num">Red / green</th></tr>${res.map(q => q.err
+      ? `<tr><td>Lens ${q.x.n}</td><td colspan="3">could not open (${esc(q.err)})</td></tr>`
+      : `<tr><td>Lens ${q.x.n}</td><td class="${q.finger >= 0.5 ? 'st-ok' : ''}">${q.finger >= 0.5 ? 'yes' : 'no'}</td><td>${q.torch ? 'on' : 'not available'}</td><td class="num">${fmt(q.r)} / ${fmt(q.g)}</td></tr>`).join('')}</table>
+    <p class="hint">${found ? 'This lens is now used for rear-camera measurements on this phone.' : 'Cover the lens next to the flashlight completely and try again, or pick a lens yourself.'}${found && !best.torch ? ' The flashlight cannot be switched on with this lens: measure in a bright room.' : ''}</p></div>`;
+  await startDiag();
+}
+
 function renderDiagTables() {
   const d = D, a = d.info.audio || {}, vs = d.info.video || {};
   const want = (k, label) => {
