@@ -1,0 +1,14 @@
+{
+  "source": "diagnostics report v0.6.2, 2026-12-11T15:41Z, Redmi 23090RA98G front camera, phone on the table, Color test x2 in mode Fixed 33.3 ms",
+  "accepted": "manual exposure 33.3 ms accepted; frame rate 30.0 (was 25 with automatic exposure of 40 ms); WB manual 5000 K",
+  "ripple": "no 10 Hz line any more; strongest line above 6 Hz: 14 Hz at 8.4-8.5 dB (green), 7 Hz at 8-9.4 dB (red) = background level",
+  "runs": [
+    { "light": "green", "exposureMs": 33.3, "iso": 312, "result": "no clear pulse wave" },
+    { "light": "red", "exposureMs": 16.7, "iso": 87, "result": "no clear pulse wave; red channel was clipped (255) at 33.3 ms until ISO 67" },
+    { "light": "green", "exposureMs": 33.3, "iso": 291, "beats": 16, "hr": 73.5, "first": [80, 1.0], "notch": { "kind": "dip", "t": 240, "depth": 0.042 }, "second": [320, 0.858] },
+    { "light": "red", "exposureMs": 16.7, "iso": 98, "result": "no clear pulse wave" }
+  ],
+  "green_fixed_wave": [0.302,0.274,0.244,0.213,0.182,0.152,0.122,0.093,0.066,0.041,0.02,0.005,0,0.007,0.03,0.072,0.133,0.212,0.307,0.413,0.524,0.633,0.735,0.823,0.895,0.947,0.981,0.997,1,0.992,0.977,0.958,0.937,0.917,0.898,0.881,0.867,0.855,0.845,0.837,0.83,0.825,0.821,0.818,0.816,0.817,0.82,0.825,0.833,0.841,0.85,0.856,0.858,0.856,0.846,0.828,0.803,0.769,0.729,0.684,0.639,0.595,0.554,0.518,0.488,0.464,0.445,0.43,0.418,0.408,0.399,0.389,0.375,0.358,0.335,0.307,0.274,0.24,0.206,0.176,0.153,0.139,0.137,0.146,0.167,0.198,0.238,0.282,0.329,0.375,0.418,0.456,0.488,0.514,0.533,0.545,0.553,0.556,0.557,0.558,0.56],
+  "waveAxis": "tau from -200 ms, step 10 ms, 0 = steepest upstroke",
+  "notes": "ISO calibration readings lagged behind the settings (450 ms settle was too short; 900 ms from v0.6.3). The earlier clean 'red, locked' wave (v0.6.1) was taken while the red channel was clipped, so the analysis had used the green channel."
+}

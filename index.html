@@ -124,7 +124,7 @@ ol.steps{margin:0;padding-left:22px}ol.steps li{margin:0 0 8px;font-size:15px}
 </div>
 
 <div class="wrap">
-<header class="top"><div class="logo">Ürək<span>Nəbz</span></div><div class="ver">research prototype v0.6.2</div></header>
+<header class="top"><div class="logo">Ürək<span>Nəbz</span></div><div class="ver">research prototype v0.6.3</div></header>
 
 <section id="home" class="view on">
   <h1>Heart sounds + pulse wave</h1>
@@ -150,8 +150,8 @@ ol.steps{margin:0;padding-left:22px}ol.steps li{margin:0 0 8px;font-size:15px}
     <div class="seg" id="segLockH"><button data-v="off">Off</button><button data-v="on">On</button></div>
     <p class="hint">On: the camera stops adjusting its brightness when recording starts. Being tested; leave Off unless you are comparing.</p>
     <p class="lbl" style="margin-top:14px">5. Screen light colour (front camera)</p>
-    <div class="seg" id="segLightH"><button data-v="white">White</button><button data-v="green">Green</button><button data-v="redfix">Red, fixed exposure</button></div>
-    <p class="hint">Green is recommended: on real recordings the camera found the pulse by itself only with green light. Red, fixed exposure is experimental (for studying the shape of the pulse wave): no assessment, not saved to the history.</p>
+    <div class="seg" id="segLightH"><button data-v="white">White</button><button data-v="green">Green</button><button data-v="greenfix">Green, fixed exposure</button></div>
+    <p class="hint">Green is recommended: on real recordings the camera found the pulse by itself only with green light. Green, fixed exposure is experimental (for studying the shape of the pulse wave): the camera's automatic adjustment is off and the exposure is 33.3 ms; no assessment, not saved to the history.</p>
     <p class="lbl" style="margin-top:14px">6. Measurement</p>
     <div class="seg" id="segSeries"><button data-v="1">Single</button><button data-v="3">Series of 3</button></div>
     <p class="hint">Series: one recording of 3 parts in a row without moving (3 × the duration above); the result is the mean of the parts, which makes S1 → pulse steadier. Not used in the technical test.</p>
@@ -1334,7 +1334,7 @@ if (typeof module !== 'undefined') module.exports = DSP;
 (() => {
 'use strict';
 const $ = s => document.querySelector(s);
-const APP_VER = '0.6.2';
+const APP_VER = '0.6.3';
 const views = ['home', 'sym', 'rec', 'res', 'hist', 'diag', 'tset', 'tres', 'stage'];
 function show(id) { if (id !== 'diag' && D) stopDiag(); for (const v of views) $('#' + v).classList.toggle('on', v === id); if (id !== 'rec') window.scrollTo(0, 0); }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -1356,6 +1356,7 @@ const store = {
 let TEST = null; // technical-test context (volunteer code etc.) while test mode is active
 const set = Object.assign({ grip: 'A', cam: 'front', dur: 20, lockExp: false, light: 'green', fps: 30, series: 1, camLock: 'off' }, store.get('urek.set', {}));
 if (typeof set.camLock !== 'string') set.camLock = set.camLock ? 'on' : 'off';
+if (set.light === 'redfix') set.light = 'greenfix'; // v0.6.2 option, replaced
 const painters = [];
 function bindSeg(id, key, conv = x => x, obj = set, onChange) {
   const el = $(id);
@@ -1567,10 +1568,10 @@ async function startMeasure() {
   if (set.cam === 'front' && !isIOS && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => { });
   const me = S = { began: performance.now(), ac, abort: false, live: true, recording: false, chunks: [], pt: [], pr: [], pg: [], pgrid: [], at: [], az: [], liveP: [], level: 0, finger: false, t0audio: null, stopped: null };
   $('#light').style.display = set.cam === 'front' ? 'flex' : 'none';
-  const greenL = set.cam === 'front' && set.light === 'green', redL = set.cam === 'front' && set.light === 'redfix';
-  $('#light').style.background = redL ? '#FF0000' : greenL ? '#00FF00' : '#FFFFFF';
-  $('#light').style.color = redL ? '#FFFFFF' : greenL ? '#0B3D0B' : '';
-  $('#light').textContent = redL ? 'This red area lights up your finger' : greenL ? 'This green area lights up your finger' : 'This white area lights up your finger';
+  const greenL = set.cam === 'front' && set.light !== 'white';
+  $('#light').style.background = greenL ? '#00FF00' : '#FFFFFF';
+  $('#light').style.color = greenL ? '#0B3D0B' : '';
+  $('#light').textContent = greenL ? 'This green area lights up your finger' : 'This white area lights up your finger';
   $('#recErr').innerHTML = '';
   $('#pFinger').textContent = 'Finger: —'; $('#pFinger').className = 'pill';
   show('rec'); setPhase('Get ready', 'Waiting for camera and microphone permission…');
@@ -1630,7 +1631,7 @@ async function startMeasure() {
         if (meta && meta.captureTime && Math.abs(meta.captureTime - now) < 1000) t = meta.captureTime;
         const { r, g, finger } = sampleFrame(cx, v);
         S.liveP.push(r); if (S.liveP.length > 150) S.liveP.shift();
-        S.lastR = S.lastR || []; S.lastR.push({ t, r }); if (S.lastR.length > 40) S.lastR.shift();
+        S.lastR = S.lastR || []; S.lastR.push({ t, r: g }); if (S.lastR.length > 40) S.lastR.shift();
         S.finger = finger;
         if (S.recording) { S.pt.push(t - S.recStart); S.pr.push(r); S.pg.push(g); let gr = null; try { gr = frameGrid(gcx, v); } catch (e) { } S.pgrid.push(gr); }
       }
@@ -1648,7 +1649,7 @@ async function startMeasure() {
     if (S.abort) { await cleanup(); ac.close().catch(() => { }); return show(TEST ? 'tset' : 'home'); }
   }
   await sleep(250);
-  if (set.cam === 'front' && set.light === 'redfix') {
+  if (set.cam === 'front' && set.light === 'greenfix') {
     setPhase('Setting the camera…', 'Keep still: finger on the camera.');
     const level = () => { const a = S.lastR || [], now = a.length ? a[a.length - 1].t : 0, v = a.filter(x => x.t > now - 300).map(x => x.r); return v.length ? DSP.mean(v) : NaN; };
     S.fixInfo = await camFix(stream.getVideoTracks()[0], level);
@@ -1729,7 +1730,7 @@ function liveLoop() {
     c.fillStyle = '#C62E35'; c.fillRect(8, H - 26, (W - 16) * lv, 14);
     const f = $('#pFinger');
     // the finger detector is tuned for white light; with green light it is not shown as a verdict
-    if (set.cam === 'front' && set.light === 'green') { f.textContent = 'Finger: not checked (green light)'; f.className = 'pill'; }
+    if (set.cam === 'front' && set.light !== 'white') { f.textContent = 'Finger: not checked (green light)'; f.className = 'pill'; }
     else { f.textContent = S.finger ? 'Finger: on camera' : 'Finger: not detected'; f.className = 'pill ' + (S.finger ? 'ok' : 'no'); }
     const mic = $('#pMic'); mic.textContent = S.level > 0.0002 ? 'Microphone: working' : 'Microphone: no sound'; mic.className = 'pill ' + (S.level > 0.0002 ? 'ok' : 'no');
     requestAnimationFrame(draw);
@@ -1926,7 +1927,7 @@ async function runCheck() {
   const front = d.cam === 'front';
   $('#chkLight').style.display = front ? '' : 'none';
   // green light experiment: the finger detector is tuned for white light, so with green the check waits a fixed 5 s instead
-  const green = front && set.light === 'green';
+  const green = front && set.light !== 'white';
   $('#chkLight').style.background = green ? '#00FF00' : '#FFFFFF';
   $('#chkLight').style.color = green ? '#0B3D0B' : '';
   $('#chkLight').textContent = green ? 'This green area lights up your finger' : 'This white area lights up your finger';
@@ -2003,7 +2004,7 @@ async function runFingerOnly() {
   const d = D; if (!d) return;
   const btn = $('#bFinger'), box = $('#fingerBox'), ov = $('#chk');
   btn.disabled = true; box.innerHTML = '';
-  const front = d.cam === 'front', green = front && set.light === 'green';
+  const front = d.cam === 'front', green = front && set.light !== 'white';
   $('#chkLight').style.display = front ? '' : 'none';
   $('#chkLight').style.background = green ? '#00FF00' : '#FFFFFF';
   $('#chkLight').style.color = green ? '#0B3D0B' : '';
@@ -2086,7 +2087,7 @@ async function camFix(vt, level, target = 150) {
   if ((c.whiteBalanceMode || []).includes('manual')) { const o = { whiteBalanceMode: 'manual' }; if (c.colorTemperature) o.colorTemperature = cl(st.colorTemperature > 0 ? st.colorTemperature : 5000, c.colorTemperature); try { await vt.applyConstraints({ advanced: [o] }); } catch (e) { } }
   res.fixed = true;
   for (let k = 0; k < 6; k++) {
-    await sleep(450);
+    await sleep(900); // a new setting reaches the frames with a delay
     const L = await level();
     res.steps.push({ exposureTime: exp, iso, level: Math.round(L * 10) / 10 });
     if (!Number.isFinite(L) || Math.abs(L / target - 1) < 0.12 || iso == null) break;
@@ -2259,7 +2260,7 @@ async function runColorTest() {
     const f = DSP.waveFeatures(w);
     waves[name] = w;
     const line = DSP.specLine(fr.map(f => f.t), fr.map(f => f[w.ok && w.channel ? w.channel : name === 'red' ? 'r' : 'g']));
-    d.camTests = (d.camTests || []).concat([{ test: `Color: ${name} light`, lock: lockTxt(locks[name]), lockDetail: locks[name], fps: fpsOf(fr), ripple: line, channel: w.channel || null, wave: w.ok ? { n: w.n, hr: Math.round(w.hr * 10) / 10 } : { reason: w.reason }, features: f, trace: w.ok ? { tauMin: w.tauMin, step: w.step, y: w.y.map(v => Math.round(v * 1000) / 1000) } : null }]);
+    d.camTests = (d.camTests || []).concat([{ test: `Color: ${name} light`, lock: lockTxt(locks[name]), lockDetail: locks[name], fps: fpsOf(fr), ripple: line, channel: w.channel || null, wave: w.ok ? { n: w.n, hr: Math.round(w.hr * 10) / 10 } : { reason: w.reason }, features: f, trace: { wave: w.ok ? { tauMin: w.tauMin, step: w.step, y: w.y.map(v => Math.round(v * 1000) / 1000) } : null, t: fr.map(f => Math.round(f.t - fr[0].t)), r: fr.map(f => Math.round(f.r * 100) / 100), g: fr.map(f => Math.round(f.g * 100) / 100) } }]);
   }
   renderCamResults();
   const box = document.createElement('div'); box.className = 'card';
@@ -2641,8 +2642,8 @@ function openResult(raw) {
   const SER = R._series, V = SER ? Object.assign({}, m, SER.sum.metrics) : m, LBL = SER ? SER.sum.label : R.label;
   R._V = V; R._LBL = LBL;
   // shape of the pulse wave in grip A, for the finger-only check in diagnostics
-  if (raw.kind === 'live' && raw.mode === 'A' && LBL !== 'poor' && !(raw.meta && raw.meta.screenLight === 'redfix')) { try { const w = DSP.ppgWave(raw.ppg); if (w.ok) store.set('urek.waveA', { at: raw.created, cam: raw.cam, light: raw.meta && raw.meta.screenLight, w: { ok: true, tauMin: w.tauMin, step: w.step, y: w.y.map(v => Math.round(v * 1000) / 1000) } }); } catch (e) { } }
-  const EXPM = !!(raw.meta && raw.meta.screenLight === 'redfix');
+  if (raw.kind === 'live' && raw.mode === 'A' && LBL !== 'poor' && !(raw.meta && raw.meta.screenLight === 'greenfix')) { try { const w = DSP.ppgWave(raw.ppg); if (w.ok) store.set('urek.waveA', { at: raw.created, cam: raw.cam, light: raw.meta && raw.meta.screenLight, w: { ok: true, tauMin: w.tauMin, step: w.step, y: w.y.map(v => Math.round(v * 1000) / 1000) } }); } catch (e) { } }
+  const EXPM = !!(raw.meta && raw.meta.screenLight === 'greenfix');
   if (raw.kind === 'live' && !isTest && !EXPM && LBL !== 'poor') {
     const h = store.get('urek.hist', []);
     h.push({ ts: raw.created, grip: raw.mode, cam: raw.cam, label: LBL, score: R.score, hrPPG: V.hrPPG, hrPCG: V.hrPCG, delay: V.delayMed, s1s2: V.s1s2Med, def: V.deficitN, cv: m.rrCV, nrmssd: V.nRMSSD, series: nPart });
@@ -2759,7 +2760,7 @@ function renderVerdict(raw, V, label, isTest) {
   if (isTest) { box.innerHTML = ''; return; }
   if (raw.kind === 'sim') { box.innerHTML = '<div class="verdict grey"><b>No assessment</b><p>SIMULATION: the assessment is made only for real measurements.</p></div>'; return; }
   if (raw.kind !== 'live') { box.innerHTML = '<div class="verdict grey"><b>No assessment</b><p>An assessment is made only right after a measurement on this phone.</p></div>'; return; }
-  if (raw.meta && raw.meta.screenLight === 'redfix') { box.innerHTML = '<div class="verdict grey"><b>No assessment</b><p>Experimental recording (red light, fixed exposure): used only to study the shape of the pulse wave. Not saved to your history.</p></div>'; return; }
+  if (raw.meta && raw.meta.screenLight === 'greenfix') { box.innerHTML = '<div class="verdict grey"><b>No assessment</b><p>Experimental recording (green light, fixed exposure): used only to study the shape of the pulse wave. Not saved to your history.</p></div>'; return; }
   const A = R._assess = DSP.assess({ current: { at: Date.parse(raw.created), label, grip: raw.mode, cam: raw.cam, metrics: V }, history: histForAssess(!!R._saved), now: Date.parse(raw.created), symptoms: sym });
   const [cls, title, text] = VERDICT[A.level];
   const noBase = A.level !== 'none' && A.baseline && A.baseline.n < 3;
