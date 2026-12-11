@@ -123,7 +123,7 @@ ol.steps{margin:0;padding-left:22px}ol.steps li{margin:0 0 8px;font-size:15px}
 </div>
 
 <div class="wrap">
-<header class="top"><div class="logo">Ürək<span>Nəbz</span></div><div class="ver">research prototype v0.4.4</div></header>
+<header class="top"><div class="logo">Ürək<span>Nəbz</span></div><div class="ver">research prototype v0.4.5</div></header>
 
 <section id="home" class="view on">
   <h1>Heart sounds + pulse wave</h1>
@@ -145,6 +145,9 @@ ol.steps{margin:0;padding-left:22px}ol.steps li{margin:0 0 8px;font-size:15px}
       <button data-v="15">15 s</button><button data-v="20">20 s</button><button data-v="30">30 s</button>
     </div>
     <p class="hint" id="camHint"></p>
+    <p class="lbl" style="margin-top:14px">4. Lock camera exposure (experimental)</p>
+    <div class="seg" id="segLockH"><button data-v="off">Off</button><button data-v="on">On</button></div>
+    <p class="hint">On: the camera stops adjusting its brightness when recording starts. Being tested; leave Off unless you are comparing.</p>
   </div>
 
   <div class="card">
@@ -277,7 +280,7 @@ textarea.out{width:100%;height:160px;font:12px/1.4 ui-monospace,Consolas,monospa
     <div class="card" style="overflow-x:auto"><table class="tbl" id="dCam"></table></div>
     <div class="card">
       <h3>Experiment: lock exposure</h3>
-      <p class="hint" style="margin-top:0">The camera keeps adjusting its brightness by itself, which may hide part of the pulse wave. When this is on, the 10-second check locks exposure and white balance once your finger is on the camera, and unlocks them afterwards. Measurements are not affected.</p>
+      <p class="hint" style="margin-top:0">The camera keeps adjusting its brightness by itself, which may hide part of the pulse wave. When this is on, the 10-second check locks exposure and white balance once your finger is on the camera, and unlocks them afterwards. The same switch is on the home screen for measurements.</p>
       <div class="seg" id="segLock"><button data-v="off">Off</button><button data-v="on">On</button></div>
       <p class="hint" id="lockCaps"></p>
     </div>
@@ -370,7 +373,7 @@ textarea.out{width:100%;height:160px;font:12px/1.4 ui-monospace,Consolas,monospa
 (() => {
 'use strict';
 const $ = s => document.querySelector(s);
-const APP_VER = '0.4.4';
+const APP_VER = '0.4.5';
 const views = ['home', 'rec', 'res', 'hist', 'diag', 'tset', 'tres', 'stage'];
 function show(id) { if (id !== 'diag' && D) stopDiag(); for (const v of views) $('#' + v).classList.toggle('on', v === id); if (id !== 'rec') window.scrollTo(0, 0); }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -390,7 +393,7 @@ const store = {
 
 // ---------- settings ----------
 let TEST = null; // technical-test context (volunteer code etc.) while test mode is active
-const set = Object.assign({ grip: 'A', cam: 'front', dur: 20 }, store.get('urek.set', {}));
+const set = Object.assign({ grip: 'A', cam: 'front', dur: 20, lockExp: false }, store.get('urek.set', {}));
 const painters = [];
 function bindSeg(id, key, conv = x => x, obj = set, onChange) {
   const el = $(id);
@@ -598,6 +601,7 @@ async function startMeasure() {
     if (S.abort) { await cleanup(); ac.close().catch(() => { }); return show(TEST ? 'tset' : 'home'); }
   }
   await sleep(250);
+  if (set.lockExp) S.lockInfo = await exposureLock(S, true);
   S.recStart = performance.now(); S.recording = true; S.startRec();
   const dur = set.dur * 1000;
   while (performance.now() - S.recStart < dur && !S.abort) {
@@ -634,7 +638,7 @@ function buildRaw() {
   return {
     kind: 'live', created: new Date().toISOString(), mode: set.grip, cam: set.cam,
     device: (navigator.userAgent.match(/\(([^)]+)\)/) || [, ''])[1].slice(0, 80),
-    meta: Object.assign({ app: APP_VER, audioContextRate: S.ac.sampleRate, worklet: !!S.worklet, rvfc: 'requestVideoFrameCallback' in HTMLVideoElement.prototype, cameraFps: Math.round(fps * 10) / 10, dur: set.dur }, S.info || {}, TEST ? { test: Object.assign({}, TEST) } : {}),
+    meta: Object.assign({ app: APP_VER, audioContextRate: S.ac.sampleRate, worklet: !!S.worklet, rvfc: 'requestVideoFrameCallback' in HTMLVideoElement.prototype, cameraFps: Math.round(fps * 10) / 10, dur: set.dur, exposureLock: set.lockExp ? (S.lockInfo || { locked: false }) : null }, S.info || {}, TEST ? { test: Object.assign({}, TEST) } : {}),
     pcg: { fs: 4000, t0: (S.t0audio ?? S.recStart) - S.recStart, data },
     ppg: { t: S.pt, r: S.pr, g: S.pg },
     acc: S.at.length > 50 ? { t: S.at, z: S.az } : null,
@@ -888,7 +892,7 @@ async function runCheck() {
     await sleep(100);
   }
   let lockInfo = null;
-  if (EXP.lock && alive()) lockInfo = await exposureLock(d, true);
+  if (set.lockExp && alive()) lockInfo = await exposureLock(d, true);
   // 2) three beeps, 3) ten seconds of data
   for (let k = 3; k >= 1 && alive(); k--) { ph('Hold still: ' + k, 'Microphone firmly on bare skin over the heart. Do not talk.'); beep(d.ac, 880, 0.12); await sleep(1000); }
   const a = performance.now();
@@ -917,7 +921,7 @@ async function runCheck() {
   if (Number.isFinite(fsh) && fsh < 0.8) tips.push(`Camera: the finger covered the camera only ${fmt(fsh * 100)}% of the time. Cover it completely and keep the finger still, without pressing.`);
   else if (Number.isFinite(fsh)) tips.push(`Camera: finger on the camera ${fmt(fsh * 100)}% of the time.`);
   st.exposureLock = lockInfo;
-  if (EXP.lock) tips.push(lockInfo && lockInfo.locked ? `Exposure locked during the check (exposure: ${lockInfo.exposureMode || '?'}, white balance: ${lockInfo.whiteBalanceMode || '?'}).` : 'Exposure lock was requested, but this camera does not support it.');
+  if (set.lockExp) tips.push(lockInfo && lockInfo.locked ? `Exposure locked during the check (exposure: ${lockInfo.exposureMode || '?'}, white balance: ${lockInfo.whiteBalanceMode || '?'}).` : 'Exposure lock was requested, but this camera does not support it.');
   if (Number.isFinite(st.fps) && st.fps < 25) tips.push(`Camera: only ${fmt(st.fps, 1)} frames per second. The camera slows down in the dark: set screen brightness to maximum${front ? '' : ' and check that the flashlight is on'}.`);
   const good = rh && pk >= 6 && Number.isFinite(fsh) && fsh >= 0.8;
   box.innerHTML = `<div class="card"><h3>10-second check: ${good ? 'looks good' : 'repeat it'}</h3><ul class="tips">${tips.map(x => `<li>${esc(x)}</li>`).join('')}</ul><p class="hint">Tap “Copy report” and send it. The report includes this check.</p></div>`;
@@ -986,8 +990,8 @@ async function findLens() {
 }
 
 // exposure / white-balance lock experiment (diagnostics only)
-const EXP = { lock: false };
-bindSeg('#segLock', 'lock', x => x === 'on', EXP);
+bindSeg('#segLock', 'lockExp', x => x === 'on');
+bindSeg('#segLockH', 'lockExp', x => x === 'on');
 async function exposureLock(d, on) {
   const vt = d.stream && d.stream.getVideoTracks()[0];
   if (!vt || !vt.getCapabilities) return { locked: false };
@@ -1441,7 +1445,7 @@ async function logTest(raw, r) {
     id, ts: raw.created, code: TEST.code, age: TEST.age, grip: raw.mode, cam: raw.cam, phone: TEST.phone, dur: TEST.dur,
     label: r.label, score: r.score, ppgOk: !!r.ppg.ok, pcgOk: !!r.quality.pcgOk, ppgSQI: num(r.quality.ppg, 2), pcgSQI: num(r.quality.pcg, 2),
     hrPPG: num(m.hrPPG), hrPCG: num(m.hrPCG), delay: num(m.delayMed), s1s2: num(m.s1s2Med), def: Number.isFinite(m.deficitN) ? m.deficitN : null, method: r.anchor === 'sound' ? 'sound-anchored' : 'pulse',
-    fps: num(mi.cameraFps), ec: a.echoCancellation ?? null, ns: a.noiseSuppression ?? null, agc: a.autoGainControl ?? null, app: APP_VER, rec: false,
+    fps: num(mi.cameraFps), ec: a.echoCancellation ?? null, ns: a.noiseSuppression ?? null, agc: a.autoGainControl ?? null, app: APP_VER, rec: false, lock: mi.exposureLock ? (mi.exposureLock.locked ? 'on' : 'unsupported') : 'off',
   };
   const log = testLog(); log.push(e); store.set('urek.test', log);
   const n = log.length;
@@ -1496,7 +1500,7 @@ $('#tLog').addEventListener('click', async ev => {
 });
 const CSV_COLS = [['id', 'id'], ['date_time', 'ts'], ['volunteer', 'code'], ['age_group', 'age'], ['grip', 'grip'], ['camera', 'cam'], ['phone', 'phone'], ['duration_s', 'dur'],
   ['quality', 'label'], ['score', 'score'], ['both_channels_clean', e => e.label === 'good' || e.label === 'fair' ? 1 : 0], ['pulse_channel_ok', e => e.ppgOk ? 1 : 0], ['sound_channel_ok', e => e.pcgOk ? 1 : 0],
-  ['pulse_quality', 'ppgSQI'], ['sound_quality', 'pcgSQI'], ['hr_camera_bpm', 'hrPPG'], ['hr_sound_bpm', 'hrPCG'], ['s1_to_pulse_ms', 'delay'], ['s1_s2_ms', 's1s2'], ['beats_without_pulse', 'def'], ['pairing_method', 'method'],
+  ['pulse_quality', 'ppgSQI'], ['sound_quality', 'pcgSQI'], ['hr_camera_bpm', 'hrPPG'], ['hr_sound_bpm', 'hrPCG'], ['s1_to_pulse_ms', 'delay'], ['s1_s2_ms', 's1s2'], ['beats_without_pulse', 'def'], ['pairing_method', 'method'], ['exposure_lock', 'lock'],
   ['camera_fps', 'fps'], ['mic_echo_cancellation', 'ec'], ['mic_noise_suppression', 'ns'], ['mic_auto_gain', 'agc'], ['app_version', 'app'], ['recording_stored', e => e.rec ? 1 : 0]];
 function testCsv() {
   const cell = v => { if (v == null) return ''; const s = String(v); return /[",\n;]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
