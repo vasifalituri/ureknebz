@@ -1,0 +1,34 @@
+{
+  "app": "UrekNebz",
+  "kind": "diagnostics",
+  "appVersion": "0.3",
+  "created": "2026-12-11T04:46:21.726Z",
+  "userAgent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36",
+  "model": "23090RA98G",
+  "secureContext": true,
+  "microphone": {
+    "requested": { "echoCancellation": false, "noiseSuppression": false, "autoGainControl": false, "channelCount": 1 },
+    "applied": { "sampleRate": 48000, "sampleSize": 16, "channelCount": 1, "echoCancellation": false, "noiseSuppression": false, "autoGainControl": false, "latency": 0.04 },
+    "label": "Default",
+    "audioContextRate": 48000,
+    "baseLatency": 0.005333333333333333,
+    "audioWorklet": true
+  },
+  "camera": {
+    "which": "front",
+    "applied": { "width": 240, "height": 320, "frameRate": 30, "facingMode": "user", "resizeMode": "none" },
+    "label": "camera 1, facing front",
+    "torchAvailable": false,
+    "torchOn": false,
+    "requestVideoFrameCallback": true,
+    "measuredFps": 25.35,
+    "frameJitterMs": 15.84
+  },
+  "live": {
+    "band20to150": { "medianDb": -55.47, "p95Db": -29.52, "peaksAboveBackgroundDb": 25.95, "patternPeriodS": 0.76, "patternStrength": 0.31 },
+    "avgLevelDb": { "below20": -82.12, "band20to150": -55.76, "band150to500": -56.86 },
+    "redMean": 182.49,
+    "fingerDetected": false
+  },
+  "_note": "Founder's first diagnostics run. Phone and finger position were being adjusted during the run, so the live values mix positioning noise with heart sounds. v0.3 averaged levels over the whole session and measured frame timing at screen refresh; fixed in v0.3.1."
+}

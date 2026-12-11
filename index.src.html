@@ -100,7 +100,7 @@ ol.steps{margin:0;padding-left:22px}ol.steps li{margin:0 0 8px;font-size:15px}
 </div>
 
 <div class="wrap">
-<header class="top"><div class="logo">Ürək<span>Nəbz</span></div><div class="ver">research prototype v0.3</div></header>
+<header class="top"><div class="logo">Ürək<span>Nəbz</span></div><div class="ver">research prototype v0.3.1</div></header>
 
 <section id="home" class="view on">
   <h1>Heart sounds + pulse wave</h1>
@@ -256,7 +256,11 @@ textarea.out{width:100%;height:160px;font:12px/1.4 ui-monospace,Consolas,monospa
       <canvas id="dRed" aria-label="Raw red channel of the camera over the last 10 seconds"></canvas>
       <p class="legend"><b class="b">Blue</b>: raw red-channel brightness (0–255) of the camera image, last 10 s, no filtering. With a fingertip on the camera you should see a small regular wave at your pulse. Near 255 means overexposed; a jumpy line means the finger is moving.</p>
     </div>
-    <button class="btn main" id="bDiagCopy">Copy report</button>
+    <h2>Report</h2>
+    <p class="hint">For a comparable report: tap “10-second check”, get into position during the 3 beeps, hold still until the double beep, then tap “Copy report”.</p>
+    <button class="btn main" id="bDiagCheck">10-second check</button>
+    <div id="dCheck"></div>
+    <button class="btn sec" id="bDiagCopy">Copy report</button>
     <div id="dCopyMsg"></div>
   </div>
   <button class="btn sec" id="bDiagBack">Stop and go home</button>
@@ -336,7 +340,7 @@ textarea.out{width:100%;height:160px;font:12px/1.4 ui-monospace,Consolas,monospa
 (() => {
 'use strict';
 const $ = s => document.querySelector(s);
-const APP_VER = '0.3';
+const APP_VER = '0.3.1';
 const views = ['home', 'rec', 'res', 'hist', 'diag', 'tset', 'tres', 'stage'];
 function show(id) { if (id !== 'diag' && D) stopDiag(); for (const v of views) $('#' + v).classList.toggle('on', v === id); if (id !== 'rec') window.scrollTo(0, 0); }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -432,7 +436,7 @@ function sampleFrame(cx, v) {
   for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; rr += d[i] * d[i]; }
   r /= n; g /= n;
   const sd = Math.sqrt(Math.max(0, rr / n - r * r));
-  return { r, g, finger: r > 35 && r > 1.25 * g && sd < 35 };
+  return { r, g, sd, finger: r > 35 && r > 1.25 * g && sd < 35 };
 }
 function trackInfo(stream) {
   const pick = (o, keys) => { const r = {}; if (o) for (const k of keys) if (o[k] !== undefined) r[k] = o[k]; return r; };
@@ -649,7 +653,7 @@ async function startDiag() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return fail('This browser does not support camera and microphone access. Use Chrome (Android).');
   const AC = window.AudioContext || window.webkitAudioContext, ac = new AC();
   ac.resume().catch(() => { });
-  const d = D = { ac, live: true, created: new Date().toISOString(), cam: set.cam, band: [], red: [], snaps: [], lastSnap: 0, avg: { sub: 0, low: 0, mid: 0, n: 0 }, stats: {} };
+  const d = D = { ac, live: true, created: new Date().toISOString(), cam: set.cam, band: [], red: [], snaps: [], lastSnap: 0, lv: [], stats: {}, check: null };
   let stream;
   try { stream = await getMedia(set.cam); } catch (e) { await stopDiag(); return fail(errText(e)); }
   if (D !== d) { stream.getTracks().forEach(t => t.stop()); return; }
@@ -682,9 +686,13 @@ async function startDiag() {
     try {
       if (meta || v.currentTime !== lastVT) {
         lastVT = v.currentTime;
-        const f = sampleFrame(cx, v), t = performance.now();
-        d.red.push({ t, r: f.r, g: f.g }); d.finger = f.finger;
-        while (d.red.length && d.red[0].t < t - 10000) d.red.shift();
+        // same timestamp rule as the measurement: camera capture time when the browser gives it
+        let t = now, src = meta ? 'frame callback' : 'screen refresh';
+        if (meta && meta.captureTime && Math.abs(meta.captureTime - now) < 1000) { t = meta.captureTime; src = 'camera capture time'; }
+        d.tsSource = src;
+        const f = sampleFrame(cx, v);
+        d.red.push({ t, r: f.r, g: f.g, sd: f.sd, finger: f.finger }); d.finger = f.finger;
+        while (d.red.length && d.red[0].t < t - 12000) d.red.shift();
       }
     } catch (e) { }
     if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(grab); else requestAnimationFrame(() => grab(performance.now()));
@@ -692,6 +700,7 @@ async function startDiag() {
   if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(grab); else requestAnimationFrame(() => grab(performance.now()));
   $('#diagBody').hidden = false;
   $('#bDiagGo').textContent = 'Restart diagnostics';
+  $('#dCheck').innerHTML = ''; $('#bDiagCheck').disabled = false;
   renderDiagTables();
   let lastStats = 0;
   const loop = () => {
@@ -700,12 +709,12 @@ async function startDiag() {
     an2.getFloatTimeDomainData(d.td);
     let s = 0; for (const x of d.td) s += x * x;
     d.band.push({ t, db: Math.max(-100, 10 * Math.log10(s / d.td.length + 1e-15)) });
-    while (d.band.length && d.band[0].t < t - 8000) d.band.shift();
+    while (d.band.length && d.band[0].t < t - 12000) d.band.shift();
     if (t - d.lastSnap >= 100) {
       d.lastSnap = t; an.getFloatFrequencyData(d.spec);
       d.snaps.push(d.spec.slice(0, d.nb)); if (d.snaps.length > 30) d.snaps.shift();
-      const A = d.avg, pw = (a, b) => { let p = 0; for (let i = Math.max(1, Math.round(a / d.binHz)); i <= Math.min(d.nb - 1, Math.round(b / d.binHz)); i++) p += 10 ** (d.spec[i] / 10); return p; };
-      if (Number.isFinite(d.spec[1])) { A.sub += pw(0, BAND[0]); A.low += pw(BAND[0], BAND[1]); A.mid += pw(BAND[1], 500); A.n++; }
+      const pw = (a, b) => { let p = 0; for (let i = Math.max(1, Math.round(a / d.binHz)); i <= Math.min(d.nb - 1, Math.round(b / d.binHz)); i++) p += 10 ** (d.spec[i] / 10); return p; };
+      if (Number.isFinite(d.spec[1])) { d.lv.push({ t, sub: pw(0, BAND[0]), low: pw(BAND[0], BAND[1]), mid: pw(BAND[1], 500) }); while (d.lv[0].t < t - 12000) d.lv.shift(); }
     }
     if (t - lastStats >= 500) { lastStats = t; diagStats(d); }
     drawDiag(d);
@@ -713,28 +722,30 @@ async function startDiag() {
   };
   requestAnimationFrame(loop);
 }
-function diagStats(d) {
-  const st = d.stats, b = d.band;
-  // frame rate over the last 2 s
-  const rf = d.red.filter(x => x.t > performance.now() - 2000);
+// all numbers of one window [a, b] (ms, performance.now clock)
+function winStats(d, a, b) {
+  const st = { windowS: Math.round((b - a) / 100) / 10 };
+  const rf = d.red.filter(x => x.t >= a && x.t <= b);
   if (rf.length > 2) {
     const iv = []; for (let i = 1; i < rf.length; i++) iv.push(rf[i].t - rf[i - 1].t);
     st.fps = (rf.length - 1) * 1000 / (rf[rf.length - 1].t - rf[0].t); st.frameJitterMs = DSP.std(iv);
+    st.redMean = DSP.mean(rf.map(x => x.r)); st.greenMean = DSP.mean(rf.map(x => x.g)); st.imageSpread = DSP.mean(rf.map(x => x.sd));
+    st.fingerShare = rf.filter(x => x.finger).length / rf.length;
   }
-  if (d.red.length) { const last = d.red.slice(-15); st.redMean = DSP.mean(last.map(x => x.r)); }
-  st.finger = !!d.finger;
-  if (d.avg.n > 5) {
-    const A = d.avg;
-    st.levelSubDb = 10 * Math.log10(A.sub / A.n + 1e-15); st.levelBandDb = 10 * Math.log10(A.low / A.n + 1e-15); st.level150to500Db = 10 * Math.log10(A.mid / A.n + 1e-15);
+  const lv = d.lv.filter(x => x.t >= a && x.t <= b);
+  if (lv.length > 5) {
+    const m = k => 10 * Math.log10(DSP.mean(lv.map(x => x[k])) + 1e-15);
+    st.levelSubDb = m('sub'); st.levelBandDb = m('low'); st.level150to500Db = m('mid');
   }
-  if (b.length > 0 && b[b.length - 1].t - b[0].t > 3000) {
-    const dbs = b.map(x => x.db);
+  const bb = d.band.filter(x => x.t >= a && x.t <= b);
+  if (bb.length > 0 && bb[bb.length - 1].t - bb[0].t > 3000) {
+    const dbs = bb.map(x => x.db);
     st.bandMedianDb = DSP.median(dbs); st.bandP95Db = DSP.pct(dbs, 0.95); st.peaksAboveBgDb = st.bandP95Db - st.bandMedianDb;
     // repeating pattern: autocorrelation of the band envelope, 0.33-1.5 s
-    const fs = 50, t0 = b[0].t, n = Math.floor((b[b.length - 1].t - t0) / 1000 * fs), e = new Float64Array(n);
+    const fs = 50, t0 = bb[0].t, n = Math.floor((bb[bb.length - 1].t - t0) / 1000 * fs), e = new Float64Array(n);
     let j = 0;
-    for (let i = 0; i < n; i++) { const tt = t0 + i * 1000 / fs; while (j < b.length - 2 && b[j + 1].t < tt) j++; e[i] = Math.max(0, b[j].db - st.bandMedianDb); }
-    const m = DSP.mean(e); for (let i = 0; i < n; i++) e[i] -= m;
+    for (let i = 0; i < n; i++) { const tt = t0 + i * 1000 / fs; while (j < bb.length - 2 && bb[j + 1].t < tt) j++; e[i] = Math.max(0, bb[j].db - st.bandMedianDb); }
+    const mu = DSP.mean(e); for (let i = 0; i < n; i++) e[i] -= mu;
     let e0 = 0; for (let i = 0; i < n; i++) e0 += e[i] * e[i];
     let best = 0, bestLag = 0;
     for (let L = Math.round(0.33 * fs); L <= Math.min(Math.round(1.5 * fs), n - fs); L++) {
@@ -742,15 +753,47 @@ function diagStats(d) {
       const r = e0 ? s / e0 * n / (n - L) : 0;
       if (r > best) { best = r; bestLag = L; }
     }
-    st.patternStrength = Math.round(best * 100) / 100; st.patternPeriodS = best > 0 ? bestLag / fs : null;
+    st.patternStrength = best; st.patternPeriodS = best > 0 ? bestLag / fs : null;
   }
+  return st;
+}
+const peakWord = pk => pk < 3 ? 'flat' : pk < 6 ? 'weak' : 'clear peaks';
+function diagStats(d) {
+  const now = performance.now(), st = d.stats = winStats(d, now - 8000, now), f2 = winStats(d, now - 2000, now);
+  st.fps = f2.fps; st.frameJitterMs = f2.frameJitterMs; st.redMean = f2.redMean; st.finger = !!d.finger;
   const pk = st.peaksAboveBgDb;
-  $('#dPeak').innerHTML = Number.isFinite(pk) ? `${fmt(pk, 1)}<small>dB · ${pk < 3 ? 'flat' : pk < 6 ? 'weak' : 'clear peaks'}</small>` : '<small>collecting…</small>';
+  $('#dPeak').innerHTML = Number.isFinite(pk) ? `${fmt(pk, 1)}<small>dB · ${peakWord(pk)}</small>` : '<small>collecting…</small>';
   $('#dRhy').textContent = st.patternStrength >= 0.3 ? `every ${fmt(st.patternPeriodS, 2)} s` : (Number.isFinite(st.patternStrength) ? 'not found' : '…');
   $('#dFps').innerHTML = Number.isFinite(st.fps) ? `${fmt(st.fps, 1)}<small>fps</small>` : '<small>waiting for frames…</small>';
   const r = st.redMean;
   $('#dRedTxt').textContent = Number.isFinite(r) ? `Red level ${fmt(r)} of 255 · ${r > 250 ? 'overexposed' : r < 35 ? 'too dark' : st.finger ? 'finger on camera' : 'finger not detected'}` + (Number.isFinite(st.frameJitterMs) ? ` · frame timing ±${fmt(st.frameJitterMs, 1)} ms` : '') : '';
-  if (Number.isFinite(st.levelBandDb)) $('#dSpecTxt').textContent = `Average level, 20–150 Hz compared with 150–500 Hz: ${st.levelBandDb - st.level150to500Db >= 0 ? '+' : ''}${fmt(st.levelBandDb - st.level150to500Db, 1)} dB.`;
+  if (Number.isFinite(st.levelBandDb)) $('#dSpecTxt').textContent = `Average level (last 8 s), 20–150 Hz compared with 150–500 Hz: ${st.levelBandDb - st.level150to500Db >= 0 ? '+' : ''}${fmt(st.levelBandDb - st.level150to500Db, 1)} dB.`;
+}
+// 10-second check: 3 beeps to get into position, then 10 s of data for the report
+async function runCheck() {
+  const d = D; if (!d) return;
+  const box = $('#dCheck'), btn = $('#bDiagCheck');
+  btn.disabled = true; d.check = null;
+  for (let k = 3; k >= 1; k--) {
+    if (D !== d) return;
+    box.innerHTML = `<p class="banner file">Get into position: ${k}. Microphone on the chest, fingertip on the camera.</p>`;
+    beep(d.ac, 880, 0.12); await sleep(1000);
+  }
+  const a = performance.now();
+  while (performance.now() - a < 10000) {
+    if (D !== d) return;
+    box.innerHTML = `<p class="banner file">Hold still: ${Math.ceil((10000 - (performance.now() - a)) / 1000)} s</p>`;
+    await sleep(200);
+  }
+  beep(d.ac, 660, 0.12); beep(d.ac, 990, 0.16, 0.18);
+  const st = d.check = winStats(d, a, performance.now());
+  d.check.at = new Date().toISOString();
+  const pk = st.peaksAboveBgDb, fsh = st.fingerShare;
+  box.innerHTML = `<div class="card"><h3>10-second check</h3><ul class="tips">
+    <li>Heart-sound band: ${Number.isFinite(pk) ? `${fmt(pk, 1)} dB peaks above background (${peakWord(pk)})` : 'no data'}; repeating pattern ${st.patternStrength >= 0.3 ? `every ${fmt(st.patternPeriodS, 2)} s` : 'not found'}.</li>
+    <li>Finger detected on the camera ${Number.isFinite(fsh) ? fmt(fsh * 100) + '% of the time' : '—'}; ${Number.isFinite(st.fps) ? fmt(st.fps, 1) + ' fps' : 'no frames'}.</li>
+  </ul><p class="hint">Now tap “Copy report”. The report includes this check.</p></div>`;
+  btn.disabled = false; btn.textContent = 'Repeat 10-second check';
 }
 function renderDiagTables() {
   const d = D, a = d.info.audio || {}, vs = d.info.video || {};
@@ -823,17 +866,21 @@ function drawDiag(d) {
 function diagReport() {
   const d = D;
   if (!d) return null;
-  const r2 = v => Number.isFinite(v) ? Math.round(v * 100) / 100 : null, st = d.stats;
+  const r2 = v => Number.isFinite(v) ? Math.round(v * 100) / 100 : null;
+  const pack = st => ({
+    windowS: st.windowS, at: st.at,
+    band20to150: { medianDb: r2(st.bandMedianDb), p95Db: r2(st.bandP95Db), peaksAboveBackgroundDb: r2(st.peaksAboveBgDb), patternPeriodS: r2(st.patternPeriodS), patternStrength: r2(st.patternStrength) },
+    avgLevelDb: { below20: r2(st.levelSubDb), band20to150: r2(st.levelBandDb), band150to500: r2(st.level150to500Db) },
+    camera: { fps: r2(st.fps), frameJitterMs: r2(st.frameJitterMs), redMean: r2(st.redMean), greenMean: r2(st.greenMean), imageSpread: r2(st.imageSpread), fingerShare: r2(st.fingerShare) },
+  });
   return {
     app: 'UrekNebz', kind: 'diagnostics', appVersion: APP_VER, created: new Date().toISOString(),
     userAgent: navigator.userAgent, model: MODEL, secureContext: window.isSecureContext,
     microphone: { requested: AUDIO_REQ, applied: d.info.audio, label: d.info.audioLabel, audioContextRate: d.ac.sampleRate, baseLatency: d.ac.baseLatency ?? null, audioWorklet: d.worklet },
-    camera: { which: d.cam, applied: d.info.video, label: d.info.videoLabel, torchAvailable: d.info.torchAvailable, torchOn: d.torch, requestVideoFrameCallback: 'requestVideoFrameCallback' in HTMLVideoElement.prototype, measuredFps: r2(st.fps), frameJitterMs: r2(st.frameJitterMs) },
-    live: {
-      band20to150: { medianDb: r2(st.bandMedianDb), p95Db: r2(st.bandP95Db), peaksAboveBackgroundDb: r2(st.peaksAboveBgDb), patternPeriodS: r2(st.patternPeriodS), patternStrength: r2(st.patternStrength) },
-      avgLevelDb: { below20: r2(st.levelSubDb), band20to150: r2(st.levelBandDb), band150to500: r2(st.level150to500Db) },
-      redMean: r2(st.redMean), fingerDetected: !!st.finger,
-    },
+    camera: { which: d.cam, applied: d.info.video, label: d.info.videoLabel, torchAvailable: d.info.torchAvailable, torchOn: d.torch, requestVideoFrameCallback: 'requestVideoFrameCallback' in HTMLVideoElement.prototype },
+    timestampSource: d.tsSource || null,
+    check10s: d.check ? pack(d.check) : null,
+    last10s: pack(winStats(d, performance.now() - 10000, performance.now())),
   };
 }
 async function copyReport() {
@@ -1395,6 +1442,7 @@ $('#bHome').onclick = () => { TEST = null; show('home'); };
 $('#bDiag').onclick = () => { show('diag'); $('#diagBody').hidden = true; $('#bDiagGo').textContent = 'Start diagnostics'; $('#diagErr').innerHTML = ''; };
 $('#bDiagGo').onclick = () => startDiag();
 $('#bDiagCopy').onclick = () => copyReport();
+$('#bDiagCheck').onclick = () => runCheck();
 $('#bDiagBack').onclick = () => show('home');
 $('#bDemo').onclick = () => { TEST = null; openResult(DSP.simulate({ seed: (Math.random() * 1e9) | 0, hr: 64 + Math.round(Math.random() * 16) })); };
 $('#bOpen').onclick = () => $('#fileIn').click();
