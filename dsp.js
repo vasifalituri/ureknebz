@@ -397,6 +397,8 @@ const DSP = (() => {
     // sub-sample refinement (10 ms steps)
     const sub = (g, j) => { const a = g(j - 1), b = g(j), c = g(j + 1), den = a - 2 * b + c; return den ? j + Math.max(-0.5, Math.min(0.5, 0.5 * (a - c) / den)) : j; };
     const footS1 = sub(dF, fj) * dt - preF, pttT = (N.kind === 'minimum' ? sub(j => -tpl[j], N.j) : N.j) * dt - pre, s1s2 = median(use.map(p => p.s2 - p.s1));
+    // detected event times from S1, kept for display even when the derived intervals are not plausible
+    r.events = { s2: s1s2, foot: footS1, peak: pj * dt - pre + s1s2, notch: s1s2 + pttT, notchKind: N.kind };
     // per beat (for the spread and to require the events in each beat): shape matching around the foot and the notch
     const match = (TPL, j, anchor, preW) => {
       const w0 = Math.max(0, j - 12), W = TPL.slice(w0, Math.min(TPL.length, j + 13)), i0 = Math.round((anchor - preW - t0) / dt), xc = [];
@@ -426,7 +428,7 @@ const DSP = (() => {
     r.stiBeats = per.length;
     // physiologically impossible values mean the events were not found correctly: show nothing rather than a guess
     if (!(r.ivct >= 0 && r.ivct <= 200 && r.lvet >= 150 && r.lvet <= 450)) {
-      const keep = { notchQuality: r.notchQuality, stiBeats: r.stiBeats };
+      const keep = { notchQuality: r.notchQuality, stiBeats: r.stiBeats, events: r.events };
       return Object.assign(STI_EMPTY(), keep, { stiReason: `implausible values (IVCT ${Math.round(r.ivct)} ms, LVET ${Math.round(r.lvet)} ms)` });
     }
     r.ivctLvet = r.ivct / r.lvet;
@@ -542,7 +544,7 @@ const DSP = (() => {
       }
       // ensembles of the other channels for the "average heart cycle" view
       if (out.ens) {
-        const e2 = ensemble(P.y, P.t0, P.fs, feet, -800, 400);
+        const e2 = ensemble(P.y, P.t0, P.fs, feet, -800, 600);
         out.ens.ppg = e2 ? e2.y : null;
         out.ens.ppgStep = 10;
       }
@@ -573,7 +575,7 @@ const DSP = (() => {
         out.anchor = 'sound';
         out.ppg = { ok: true, fs: ch.fs, t0: ch.t0, y: ch.y, beats: good.map(p => ({ ft: p.ft, pk: p.pk, c: p.c })), sqi: share, channel: ch.name, snr: P.snr, mean: ch.mean, medRR: T, hr: m.hrPPG, rrCV: m.rrCV, anchored: true };
         out.pairs = pairs; out.deficits = [];
-        const e1 = ensemble(C.env, C.envT0, C.envFs, feet, -800, 400), e2 = ensemble(ch.y, ch.t0, ch.fs, feet, -800, 400);
+        const e1 = ensemble(C.env, C.envT0, C.envFs, feet, -800, 400), e2 = ensemble(ch.y, ch.t0, ch.fs, feet, -800, 600);
         if (e1) {
           out.ens = { tauMin: -800, step: e1.step, pcg: e1.y, n: e1.n, ppg: e2 ? e2.y : null, ppgStep: 10 };
           out.timing = { ta: -m.delayMed, tb: -m.delayMed + m.s1s2Med, gap: m.s1s2Med };

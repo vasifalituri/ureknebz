@@ -123,7 +123,7 @@ ol.steps{margin:0;padding-left:22px}ol.steps li{margin:0 0 8px;font-size:15px}
 </div>
 
 <div class="wrap">
-<header class="top"><div class="logo">Ürək<span>Nəbz</span></div><div class="ver">research prototype v0.5.1</div></header>
+<header class="top"><div class="logo">Ürək<span>Nəbz</span></div><div class="ver">research prototype v0.5.2</div></header>
 
 <section id="home" class="view on">
   <h1>Heart sounds + pulse wave</h1>
@@ -288,6 +288,12 @@ textarea.out{width:100%;height:160px;font:12px/1.4 ui-monospace,Consolas,monospa
       <p class="hint" id="lockCaps"></p>
     </div>
     <div class="card">
+      <h3>Experiment: frame rate</h3>
+      <p class="hint" style="margin-top:0">The dicrotic notch of the pulse wave lasts 50–100 ms; at 25–30 frames per second it falls on only 1–3 frames. 60: ask the camera for 60 frames per second (also used for measurements). Restart diagnostics after changing it and check the frame rate it really gives.</p>
+      <div class="seg" id="segFps"><button data-v="30">30</button><button data-v="60">60</button></div>
+      <p class="hint" id="fpsCaps"></p>
+    </div>
+    <div class="card">
       <h3>Experiment: screen light colour</h3>
       <p class="hint" style="margin-top:0">For the front camera. Blood absorbs green light strongly, and pulse sensors in watches and in some fingerprint scanners use green. Green: the 10-second check lights your finger with bright green instead of white. The same switch is on the home screen for measurements.</p>
       <div class="seg" id="segLight"><button data-v="white">White</button><button data-v="green">Green</button></div>
@@ -381,7 +387,7 @@ textarea.out{width:100%;height:160px;font:12px/1.4 ui-monospace,Consolas,monospa
 (() => {
 'use strict';
 const $ = s => document.querySelector(s);
-const APP_VER = '0.5.1';
+const APP_VER = '0.5.2';
 const views = ['home', 'rec', 'res', 'hist', 'diag', 'tset', 'tres', 'stage'];
 function show(id) { if (id !== 'diag' && D) stopDiag(); for (const v of views) $('#' + v).classList.toggle('on', v === id); if (id !== 'rec') window.scrollTo(0, 0); }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -401,7 +407,7 @@ const store = {
 
 // ---------- settings ----------
 let TEST = null; // technical-test context (volunteer code etc.) while test mode is active
-const set = Object.assign({ grip: 'A', cam: 'front', dur: 20, lockExp: false, light: 'green' }, store.get('urek.set', {}));
+const set = Object.assign({ grip: 'A', cam: 'front', dur: 20, lockExp: false, light: 'green', fps: 30 }, store.get('urek.set', {}));
 const painters = [];
 function bindSeg(id, key, conv = x => x, obj = set, onChange) {
   const el = $(id);
@@ -466,7 +472,7 @@ registerProcessor('urek-rec',Rec);`;
 // shared by the measurement and the diagnostics screen, so both test the same setup
 const AUDIO_REQ = { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 };
 function getMedia(cam, ms = 10000) {
-  const video = { width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 30 } };
+  const video = { width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: set.fps === 60 ? 60 : 30 } };
   const lens = cam === 'rear' && set.rearId;
   if (lens) video.deviceId = { exact: set.rearId }; else video.facingMode = cam === 'front' ? 'user' : { ideal: 'environment' };
   const p = navigator.mediaDevices.getUserMedia({ audio: AUDIO_REQ, video }).catch(e => {
@@ -577,10 +583,10 @@ function trackInfo(stream) {
   return {
     audio: at ? pick(at.getSettings(), ['sampleRate', 'sampleSize', 'channelCount', 'echoCancellation', 'noiseSuppression', 'autoGainControl', 'latency']) : null,
     audioLabel: at ? at.label : '',
-    video: vt ? pick(vt.getSettings(), ['width', 'height', 'frameRate', 'facingMode', 'torch', 'resizeMode']) : null,
+    video: vt ? pick(vt.getSettings(), ['width', 'height', 'frameRate', 'facingMode', 'torch', 'resizeMode', 'exposureTime', 'exposureMode']) : null,
     videoLabel: vt ? vt.label : '',
     torchAvailable: !!vc.torch,
-    videoCaps: { exposureMode: vc.exposureMode || null, whiteBalanceMode: vc.whiteBalanceMode || null, focusMode: vc.focusMode || null, exposureCompensation: vc.exposureCompensation || null },
+    videoCaps: { exposureMode: vc.exposureMode || null, whiteBalanceMode: vc.whiteBalanceMode || null, focusMode: vc.focusMode || null, exposureCompensation: vc.exposureCompensation || null, frameRate: vc.frameRate || null, exposureTime: vc.exposureTime || null },
   };
 }
 
@@ -1094,6 +1100,7 @@ bindSeg('#segLock', 'lockExp', x => x === 'on');
 bindSeg('#segLockH', 'lockExp', x => x === 'on');
 bindSeg('#segLight', 'light', x => x);
 bindSeg('#segLightH', 'light', x => x);
+bindSeg('#segFps', 'fps', x => +x);
 async function exposureLock(d, on) {
   const vt = d.stream && d.stream.getVideoTracks()[0];
   if (!vt || !vt.getCapabilities) return { locked: false };
@@ -1120,12 +1127,14 @@ function renderDiagTables() {
     `<tr><td>Recorder</td><td>AudioWorklet</td><td class="${d.worklet ? 'st-ok' : 'st-warn'}">${d.worklet ? 'AudioWorklet' : 'fallback (older method)'}</td></tr>` +
     `<tr><td>Microphone</td><td>—</td><td>${esc(d.info.audioLabel || '—')}</td></tr>`;
   const rvfc = 'requestVideoFrameCallback' in HTMLVideoElement.prototype, vc = d.info.videoCaps || {};
+  const fr = vc.frameRate, et = vc.exposureTime, vs0 = d.info.video || {};
+  $('#fpsCaps').textContent = 'This camera offers ' + (fr && fr.max ? `up to ${fmt(fr.max)} frames per second` : 'no frame-rate range') + (et && et.max ? `; exposure time ${fmt(et.min, 1)}–${fmt(et.max)} (units of 0.1 ms)` : '') + `. Requested now: ${set.fps}; camera reports ${vs0.frameRate ? fmt(vs0.frameRate, 1) : '?'}.`;
   $('#lockCaps').textContent = 'This camera offers exposure modes: ' + ((vc.exposureMode || []).join(', ') || 'none') + '; white balance modes: ' + ((vc.whiteBalanceMode || []).join(', ') || 'none') + '.';
   const torchTxt = d.cam === 'front' ? ['not used (screen light)', ''] : d.torch ? ['on', 'st-ok'] : ['not available: measure in bright light', 'st-dev'];
   $('#dCam').innerHTML = `<tr><th>Setting</th><th>Requested</th><th>Applied</th></tr>` +
     `<tr><td>Camera</td><td>${d.cam === 'front' ? 'front' : 'rear'}</td><td>${esc(vs.facingMode || '')} ${esc(d.info.videoLabel || '')}</td></tr>` +
     `<tr><td>Resolution</td><td>320×240</td><td>${vs.width ? esc(vs.width) + '×' + esc(vs.height) : 'not reported'}</td></tr>` +
-    `<tr><td>Frame rate (setting)</td><td>30</td><td>${vs.frameRate ? fmt(vs.frameRate, 1) : 'not reported'}</td></tr>` +
+    `<tr><td>Frame rate (setting)</td><td>${set.fps}</td><td>${vs.frameRate ? fmt(vs.frameRate, 1) : 'not reported'}</td></tr>` +
     `<tr><td>Flashlight (torch)</td><td>${d.cam === 'front' ? '—' : 'on'}</td><td class="${torchTxt[1]}">${torchTxt[0]}</td></tr>` +
     `<tr><td>Frame timing</td><td>per frame</td><td class="${rvfc ? 'st-ok' : 'st-warn'}">${rvfc ? 'per frame (requestVideoFrameCallback)' : 'fallback (screen refresh)'}</td></tr>`;
 }
@@ -1313,7 +1322,7 @@ function drawEnsemble(c, X, Y, W, H, r, fontPx = 12) {
   c.fillStyle = '#FFFFFF'; c.fillRect(0, 0, W, H);
   const E = r.ens;
   if (!E || !r.timing) { c.fillStyle = C.soft; c.font = `${fontPx + 2}px system-ui,Arial,sans-serif`; c.fillText('The average cycle needs both channels.', 10, H / 2); c.restore(); return; }
-  const tMin = -800, tMax = 400, pad = 10, pw = W - 2 * pad, xt = tau => pad + (tau - tMin) / (tMax - tMin) * pw;
+  const tMin = -800, tMax = E.ppg ? Math.max(400, tMin + (E.ppg.length - 1) * E.ppgStep) : 400, pad = 10, pw = W - 2 * pad, xt = tau => pad + (tau - tMin) / (tMax - tMin) * pw;
   const top = fontPx + 14, laneH = (H - top - fontPx - 16) / 2;
   const norm = a => { let mx = 0; for (const v of a) mx = Math.max(mx, Math.abs(v)); return mx || 1; };
   // PCG envelope (filled)
@@ -1338,6 +1347,14 @@ function drawEnsemble(c, X, Y, W, H, r, fontPx = 12) {
   const br = (xa, xb, y, txt, col) => { c.strokeStyle = col; c.lineWidth = 1.5; c.beginPath(); c.moveTo(xa, y - 5); c.lineTo(xa, y); c.lineTo(xb, y); c.lineTo(xb, y - 5); c.stroke(); c.fillStyle = col; c.font = `600 ${fontPx}px system-ui,Arial,sans-serif`; const tw = c.measureText(txt).width; c.fillText(txt, Math.max(2, Math.min(W - tw - 2, (xa + xb) / 2 - tw / 2)), y + fontPx + 3); };
   const m = r.metrics;
   br(xs1, x0, H - fontPx - 8, `S1→pulse ${fmt(m.delayMed)} ms`, C.ink);
+  // pulse-wave events found by the analysis (times from the foot), for checking by eye
+  const ev = m.events;
+  if (ev && E.ppg) {
+    const yL = top + laneH + 8;
+    const tick = (tau, label) => { const x = xt(tau); if (x < pad || x > W - pad) return; c.strokeStyle = C.blue; c.lineWidth = 1.5; c.setLineDash([2, 3]); c.beginPath(); c.moveTo(x, yL); c.lineTo(x, yL + laneH); c.stroke(); c.setLineDash([]); c.fillStyle = C.blue; c.font = `600 ${fontPx - 1}px system-ui,Arial,sans-serif`; c.textBaseline = 'top'; c.fillText(label, Math.min(x + 3, W - 44), yL + laneH - fontPx); };
+    tick(ev.peak - ev.foot, 'peak');
+    tick(ev.notch - ev.foot, Number.isFinite(m.ivct) ? 'notch' : 'notch?');
+  }
   c.restore();
 }
 
@@ -1388,7 +1405,9 @@ function openResult(raw) {
   $('#ensFig').style.display = E && R.timing && !poor ? '' : 'none';
   if (E && R.timing && !poor) {
     const d = prepCanvas($('#ensCv'), 190); drawEnsemble(d.c, 0, 0, d.w, d.h, R);
-    $('#ensLegend').innerHTML = `Average heart cycle (${E.n} beats, aligned to pulse arrival): <b class="r">red</b> area is heart-sound energy, <b class="b">blue</b> line is the pulse wave. S1–S2: ${fmt(m.s1s2Med)} ms.`;
+    const ev = m.events;
+    $('#ensLegend').innerHTML = `Average heart cycle (${E.n} beats, aligned to pulse arrival): <b class="r">red</b> area is heart-sound energy, <b class="b">blue</b> line is the pulse wave. S1–S2: ${fmt(m.s1s2Med)} ms.`
+      + (ev ? `<br>Events found, ms after S1: S2 ${fmt(ev.s2)}, pulse rise ${fmt(ev.foot)}, peak ${fmt(ev.peak)}, ${ev.notchKind === 'minimum' ? 'notch' : 'notch (shoulder)'} ${fmt(ev.notch)}.` + (Number.isFinite(m.ivct) ? '' : ` Intervals from the notch are not shown: ${esc(m.stiReason)}.`) : (m.stiReason ? `<br>Notch: ${esc(m.stiReason)}.` : ''));
   }
   $('#tipsBox').innerHTML = R.tips.length ? `<div class="card"><h3>For the next measurement</h3><ul class="tips">${R.tips.map(t => `<li>${TIPS[t] || t}</li>`).join('')}</ul></div>` : '';
   $('#baseBox').style.display = poor || isTest ? 'none' : '';
