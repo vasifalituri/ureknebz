@@ -313,11 +313,11 @@ const DSP = (() => {
     if (!best) return null;
     const { ch, segs, tpl, mc } = best;
     // direction: more blood, less light (already inverted), so the pulse is a peak of the averaged wave.
-    // mean delay: steepest upstroke in the 250 ms before the template's highest point (peak 100-650 ms after S1)
-    let pj = -1;
-    for (let j = 0; j < tpl.length; j++) { const tau = j * 10 - pre; if (tau >= 100 && tau <= 650 && (pj < 0 || tpl[j] > tpl[pj])) pj = j; }
+    // mean delay: the steepest upstroke 50-400 ms after S1. Found on real recordings (front camera, green light,
+    // 2026-12-11): the averaged wave has a first rise ~150 ms after S1 and a second, higher hump ~450-500 ms;
+    // searching before the highest point picked the second hump (429 ms instead of ~150).
     let bj = -1;
-    for (let j = Math.max(1, pj - 25); j < pj && pj > 0; j++) if (bj < 0 || tpl[j + 1] - tpl[j - 1] > tpl[bj + 1] - tpl[bj - 1]) bj = j;
+    for (let j = 1; j < tpl.length - 1; j++) { const tau = j * 10 - pre; if (tau >= 50 && tau <= 400 && (bj < 0 || tpl[j + 1] - tpl[j - 1] > tpl[bj + 1] - tpl[bj - 1])) bj = j; }
     if (bj < 0) return null;
     const tau = bj * 10 - pre, pairs = [];
     // this beat's pulse arrival: shift the template's upstroke (tau-150 .. tau+250 ms) over the beat,
@@ -454,8 +454,22 @@ const DSP = (() => {
   }
 
   // ---------- main analysis ----------
+  // Camera frames with the same timestamp as the previous one are copies (a double-started measurement in
+  // v0.5.3 and earlier recorded every frame twice): keep the first.
+  function dedupeFrames(ppg) {
+    if (!ppg || !ppg.t) return { ppg, dup: 0 };
+    const keep = [];
+    for (let i = 0; i < ppg.t.length; i++) if (i === 0 || ppg.t[i] !== ppg.t[i - 1]) keep.push(i);
+    const dup = ppg.t.length - keep.length;
+    if (!dup) return { ppg, dup };
+    const o = {};
+    for (const k of Object.keys(ppg)) o[k] = Array.isArray(ppg[k]) && ppg[k].length === ppg.t.length ? keep.map(i => ppg[k][i]) : ppg[k];
+    return { ppg: o, dup };
+  }
   function analyze(raw) {
     const out = { kind: raw.kind || 'live', created: raw.created, mode: raw.mode, cam: raw.cam, tips: [] };
+    const DF = dedupeFrames(raw.ppg);
+    if (DF.dup) { raw = Object.assign({}, raw, { ppg: DF.ppg }); out.duplicateFrames = DF.dup; }
     const P = processPPG(raw.ppg);
     const C = raw.pcg && raw.pcg.data && raw.pcg.data.length > raw.pcg.fs * 4 ? pcgEnvelope(raw.pcg) : null;
     out.ppg = P; out.pcg = C;

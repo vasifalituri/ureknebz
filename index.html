@@ -123,7 +123,7 @@ ol.steps{margin:0;padding-left:22px}ol.steps li{margin:0 0 8px;font-size:15px}
 </div>
 
 <div class="wrap">
-<header class="top"><div class="logo">Ürək<span>Nəbz</span></div><div class="ver">research prototype v0.5.3</div></header>
+<header class="top"><div class="logo">Ürək<span>Nəbz</span></div><div class="ver">research prototype v0.5.4</div></header>
 
 <section id="home" class="view on">
   <h1>Heart sounds + pulse wave</h1>
@@ -696,11 +696,11 @@ const DSP = (() => {
     if (!best) return null;
     const { ch, segs, tpl, mc } = best;
     // direction: more blood, less light (already inverted), so the pulse is a peak of the averaged wave.
-    // mean delay: steepest upstroke in the 250 ms before the template's highest point (peak 100-650 ms after S1)
-    let pj = -1;
-    for (let j = 0; j < tpl.length; j++) { const tau = j * 10 - pre; if (tau >= 100 && tau <= 650 && (pj < 0 || tpl[j] > tpl[pj])) pj = j; }
+    // mean delay: the steepest upstroke 50-400 ms after S1. Found on real recordings (front camera, green light,
+    // 2026-12-11): the averaged wave has a first rise ~150 ms after S1 and a second, higher hump ~450-500 ms;
+    // searching before the highest point picked the second hump (429 ms instead of ~150).
     let bj = -1;
-    for (let j = Math.max(1, pj - 25); j < pj && pj > 0; j++) if (bj < 0 || tpl[j + 1] - tpl[j - 1] > tpl[bj + 1] - tpl[bj - 1]) bj = j;
+    for (let j = 1; j < tpl.length - 1; j++) { const tau = j * 10 - pre; if (tau >= 50 && tau <= 400 && (bj < 0 || tpl[j + 1] - tpl[j - 1] > tpl[bj + 1] - tpl[bj - 1])) bj = j; }
     if (bj < 0) return null;
     const tau = bj * 10 - pre, pairs = [];
     // this beat's pulse arrival: shift the template's upstroke (tau-150 .. tau+250 ms) over the beat,
@@ -837,8 +837,22 @@ const DSP = (() => {
   }
 
   // ---------- main analysis ----------
+  // Camera frames with the same timestamp as the previous one are copies (a double-started measurement in
+  // v0.5.3 and earlier recorded every frame twice): keep the first.
+  function dedupeFrames(ppg) {
+    if (!ppg || !ppg.t) return { ppg, dup: 0 };
+    const keep = [];
+    for (let i = 0; i < ppg.t.length; i++) if (i === 0 || ppg.t[i] !== ppg.t[i - 1]) keep.push(i);
+    const dup = ppg.t.length - keep.length;
+    if (!dup) return { ppg, dup };
+    const o = {};
+    for (const k of Object.keys(ppg)) o[k] = Array.isArray(ppg[k]) && ppg[k].length === ppg.t.length ? keep.map(i => ppg[k][i]) : ppg[k];
+    return { ppg: o, dup };
+  }
   function analyze(raw) {
     const out = { kind: raw.kind || 'live', created: raw.created, mode: raw.mode, cam: raw.cam, tips: [] };
+    const DF = dedupeFrames(raw.ppg);
+    if (DF.dup) { raw = Object.assign({}, raw, { ppg: DF.ppg }); out.duplicateFrames = DF.dup; }
     const P = processPPG(raw.ppg);
     const C = raw.pcg && raw.pcg.data && raw.pcg.data.length > raw.pcg.fs * 4 ? pcgEnvelope(raw.pcg) : null;
     out.ppg = P; out.pcg = C;
@@ -1166,7 +1180,7 @@ if (typeof module !== 'undefined') module.exports = DSP;
 (() => {
 'use strict';
 const $ = s => document.querySelector(s);
-const APP_VER = '0.5.3';
+const APP_VER = '0.5.4';
 const views = ['home', 'rec', 'res', 'hist', 'diag', 'tset', 'tres', 'stage'];
 function show(id) { if (id !== 'diag' && D) stopDiag(); for (const v of views) $('#' + v).classList.toggle('on', v === id); if (id !== 'rec') window.scrollTo(0, 0); }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -1382,6 +1396,9 @@ function errText(e) {
 function homeErr(msg) { const t = !!TEST; show(t ? 'tset' : 'home'); $(t ? '#tErr' : '#homeErr').innerHTML = msg ? `<p class="err">${esc(msg)}</p>` : ''; }
 
 async function startMeasure() {
+  // Found on real recordings (2026-12-11): a double tap on Start started two measurements at once, every camera
+  // frame was recorded twice and two entries went into the test log. Ignore taps while a measurement runs.
+  if (S && S.live && performance.now() - S.began < (set.dur + 60) * 1000) return;
   $('#homeErr').innerHTML = ''; $('#tErr').innerHTML = '';
   $('#recTest').textContent = TEST ? `Technical test: ${TEST.code} · age ${TEST.age} · grip ${set.grip} · ${set.cam} camera` : '';
   if (!window.isSecureContext) return homeErr('Open this page over HTTPS to use the camera and microphone.');
@@ -1393,7 +1410,7 @@ async function startMeasure() {
   const ac = new AC();
   ac.resume().catch(() => { });
   if (set.cam === 'front' && !isIOS && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => { });
-  S = { ac, abort: false, live: true, recording: false, chunks: [], pt: [], pr: [], pg: [], pgrid: [], at: [], az: [], liveP: [], level: 0, finger: false, t0audio: null, stopped: null };
+  const me = S = { began: performance.now(), ac, abort: false, live: true, recording: false, chunks: [], pt: [], pr: [], pg: [], pgrid: [], at: [], az: [], liveP: [], level: 0, finger: false, t0audio: null, stopped: null };
   $('#light').style.display = set.cam === 'front' ? 'flex' : 'none';
   const greenL = set.cam === 'front' && set.light === 'green';
   $('#light').style.background = greenL ? '#00FF00' : '#FFFFFF';
@@ -1420,6 +1437,7 @@ async function startMeasure() {
     await ac.audioWorklet.addModule(url);
     const node = new AudioWorkletNode(ac, 'urek-rec');
     node.port.onmessage = e => {
+      if (S !== me) return; // data of an earlier measurement never goes into this one
       const m = e.data;
       if (m.type === 'lvl') S.level = Math.max(m.v, S.level * 0.85);
       else if (m.type === 't0') S.t0audio = performance.now() - (ac.currentTime - m.frame / ac.sampleRate) * 1000;
@@ -1433,6 +1451,7 @@ async function startMeasure() {
     const sp = ac.createScriptProcessor(4096, 1, 1);
     let on = false;
     sp.onaudioprocess = ev => {
+      if (S !== me) return;
       const ch = ev.inputBuffer.getChannelData(0); let s = 0;
       for (let i = 0; i < ch.length; i++) s += ch[i] * ch[i];
       S.level = Math.sqrt(s / ch.length);
@@ -1448,7 +1467,7 @@ async function startMeasure() {
   const gcx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
   let lastVT = -1;
   const grab = (now, meta) => {
-    if (!S || !S.live) return;
+    if (S !== me || !me.live) return; // a frame loop of an earlier measurement stops here
     try {
       if (meta || v.currentTime !== lastVT) {
         lastVT = v.currentTime;

@@ -44,6 +44,12 @@ check('audio offset', { audioOffset: 120, seed: 11 }, 1);
   const back = D.deserialize(D.serialize(raw)).ppg.grid;
   ok(back && back.length === raw.ppg.t.length && back[3] === null && back[5][31] === 131.01, 'json round trip keeps the pulse-map grid');
 }
+{ // every camera frame recorded twice (double-started measurement, found on real recordings): same result
+  const raw = D.simulate({ seed: 4 }), a = D.analyze(raw), dbl = Object.assign({}, raw, { ppg: {} });
+  for (const k of ['t', 'r', 'g']) dbl.ppg[k] = raw.ppg[k].flatMap(v => [v, v]);
+  const b = D.analyze(dbl);
+  ok(b.duplicateFrames === raw.ppg.t.length && b.label === a.label && near(b.metrics.delayMed, a.metrics.delayMed, 1), 'duplicated camera frames removed, same result');
+}
 { // 48 kHz microphone input is decimated without shifting timing
   const sim = D.simulate({ seed: 6 }), up = new Float32Array(sim.pcg.data.length * 12);
   for (let i = 0; i < up.length; i++) up[i] = sim.pcg.data[Math.floor(i / 12)];
@@ -176,6 +182,24 @@ check('audio offset', { audioOffset: 120, seed: 11 }, 1);
       ok(r.label === 'good', `real 13:50 green: good (got ${r.label} ${r.score})`);
       ok(near(m.hrPPG, 61, 3) && near(m.hrPCG, m.hrPPG, 2), `real 13:50: HR camera ${m.hrPPG.toFixed(1)} / sound ${m.hrPCG.toFixed(1)}`);
       ok(near(m.s1s2Med, 293, 15) && m.deficitN === 0, `real 13:50: S1-S2 ${m.s1s2Med.toFixed(0)}, beats without pulse ${m.deficitN}`);
+    },
+    // three repeats in a row, same position, green light, 2026-12-11 15:05-15:07 (founder). 15:05 and 15:07 were
+    // double-started: every camera frame recorded twice. The averaged wave has a first rise ~150 ms after S1 and a
+    // second, higher hump ~450-500 ms; S1->pulse must come from the first rise.
+    '20261211-1505-23090RA98G-front-green-dupframes.json': r => {
+      const m = r.metrics;
+      ok(r.duplicateFrames > 400 && r.label !== 'poor', `real 15:05: duplicate frames removed (${r.duplicateFrames}), quality ${r.label}`);
+      ok(near(m.hrPPG, 77, 3) && near(m.s1s2Med, 264, 15) && near(m.delayMed, 148, 30), `real 15:05: HR ${m.hrPPG.toFixed(1)}, S1-S2 ${m.s1s2Med.toFixed(0)}, S1->pulse ${m.delayMed.toFixed(0)}`);
+    },
+    '20261211-1506-23090RA98G-front-green.json': r => {
+      const m = r.metrics;
+      ok(r.label !== 'poor' && near(m.hrPCG, 74, 3) && near(m.s1s2Med, 262, 15), `real 15:06: ${r.label}, HR ${m.hrPCG.toFixed(1)}, S1-S2 ${m.s1s2Med.toFixed(0)}`);
+      ok(m.delayMed > 80 && m.delayMed < 250, `real 15:06: S1->pulse ${m.delayMed.toFixed(0)} from the first rise`);
+    },
+    '20261211-1507-23090RA98G-front-green-dupframes.json': r => {
+      const m = r.metrics;
+      ok(r.duplicateFrames > 400 && r.label !== 'poor' && near(m.s1s2Med, 275, 15), `real 15:07: ${r.label}, S1-S2 ${m.s1s2Med.toFixed(0)}`);
+      ok(m.delayMed > 80 && m.delayMed < 250, `real 15:07: S1->pulse ${m.delayMed.toFixed(0)} from the first rise, not the second hump (was 429)`);
     },
   };
   for (const [file, check] of Object.entries(REAL)) {
