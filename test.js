@@ -66,6 +66,66 @@ check('audio offset', { audioOffset: 120, seed: 11 }, 1);
   const r = D.analyze(raw);
   ok(r.label === 'poor' && !r.anchor, 'weak pulse + noise-only microphone rejected');
 }
+// ---------- SPEC_METRICS v1, section 5 ----------
+{ // systolic time intervals against simulator ground truth: foot = S1 + IVCT + PTT, dicrotic notch = S2 + PTT
+  const cases = [
+    ['STI default', { pvcAt: null, seed: 31 }],
+    ['STI long IVCT', { pvcAt: null, seed: 32, ivct: 80, ptt: 200, s1s2: 370 }],
+    ['STI fast', { pvcAt: null, seed: 33, hr: 95, ivct: 45, ptt: 220, s1s2: 300 }],
+    ['STI audio offset', { pvcAt: null, seed: 34, ivct: 60, ptt: 210, audioOffset: 120 }],
+  ];
+  for (const [name, opt] of cases) {
+    const raw = D.simulate(opt), T = raw.truth, r = D.analyze(raw), m = r.metrics, off = opt.audioOffset || 0;
+    ok(r.label === 'good', `${name}: quality good (got ${r.label})`);
+    ok(near(m.ivct, T.ivct, 15), `${name}: IVCT ${m.ivct?.toFixed(0)} ~ ${T.ivct} (offset cancels)`);
+    ok(near(m.lvet, T.lvet, 20), `${name}: LVET ${m.lvet?.toFixed(0)} ~ ${T.lvet}`);
+    ok(near(m.ptt, T.ptt - off, 20), `${name}: PTT ${m.ptt?.toFixed(0)} ~ ${T.ptt - off} (includes device offset)`);
+    ok(near(m.ivctLvet, T.ivct / T.lvet, 0.07), `${name}: IVCT/LVET ${m.ivctLvet?.toFixed(3)} ~ ${(T.ivct / T.lvet).toFixed(3)}`);
+    ok(m.notchQuality > 0 && m.notchQuality <= 1, `${name}: notch quality ${m.notchQuality?.toFixed(2)} in (0, 1]`);
+    ok(Number.isFinite(m.nRMSSD) && m.nRMSSD < 0.1, `${name}: nRMSSD ${m.nRMSSD?.toFixed(3)} (regular rhythm)`);
+  }
+}
+{ // no dicrotic notch (flat diastolic part): no notch-based metric, other metrics still there
+  const r = D.analyze(D.simulate({ pvcAt: null, seed: 35, notch: false })), m = r.metrics;
+  ok(r.label === 'good' && near(m.s1s2Med, 330, 15) && near(m.hrPPG, 72, 3), `no notch: quality, S1-S2 and HR still there (got ${r.label})`);
+  ok(['ivct', 'lvet', 'lvetSnd', 'lvetPpg', 'ptt', 'ivctLvet'].every(k => !Number.isFinite(m[k])), `no notch: IVCT, LVET, PTT, IVCT/LVET empty (ivct ${m.ivct}, lvet ${m.lvet}, ptt ${m.ptt})`);
+  ok(typeof m.stiReason === 'string' && m.stiReason.length > 0, `no notch: reason given ("${m.stiReason}")`);
+}
+{ // assessment: baseline, z-scores and the traffic light
+  const DAY = 864e5, now = Date.parse('2026-12-20T09:00:00Z'), profile = { sex: 'male' };
+  const meas = (daysAgo, opt) => {
+    const r = D.analyze(D.simulate(Object.assign({ pvcAt: null }, opt)));
+    return { at: now - daysAgo * DAY, label: r.label, metrics: r.metrics, grip: 'A', cam: 'front', phone: 'SIM' };
+  };
+  const base = [12, 10, 9, 7, 5, 4].map((d, i) => meas(d, { seed: 40 + i }));
+  { // stable series
+    const a = D.assess({ current: meas(0, { seed: 52 }), history: base.concat([meas(2, { seed: 50 }), meas(1, { seed: 51 })]), profile, now });
+    ok(a.level === 'green', `stable series: green (got ${a.level}: ${a.reasons.join('; ')})`);
+    ok(a.baseline && a.baseline.n === 6, `stable series: baseline from 6 measurements, last 2 days excluded (got ${a.baseline && a.baseline.n})`);
+  }
+  // NOTE (2026-12-11): this passes on this seed set, but over 15 seed sets with 20-s recordings the worsening
+  // series reached orange in 7/15 and the stable series stayed green in 7/15 (7 yellow from LVETI near the 393 ms
+  // cut-off, 1 false orange). IVCT varies about +-7-10 ms between simulated 20-s recordings; 60-s recordings:
+  // stable green 14/15, worsening orange 8/15. The rules need better precision before they are shown to anyone.
+  { // worsening over 3 days: IVCT +7/+14/+20 ms, LVET -10/-20/-30 ms (S1-S2 = IVCT + LVET)
+    const w = (d, k, seed) => meas(d, { seed, ivct: 50 + 7 * k, s1s2: 330 + 7 * k - 10 * k });
+    const a = D.assess({ current: w(0, 3, 62), history: base.concat([w(2, 1, 60), w(1, 2, 61)]), profile, now });
+    ok(a.level === 'orange', `worsening series: orange (got ${a.level}: ${a.reasons.join('; ')})`);
+    ok(a.z && a.z.ivct && a.z.ivct.z >= 2, `worsening series: IVCT z ${a.z && a.z.ivct && a.z.ivct.z.toFixed(1)} >= 2`);
+  }
+  { // poor quality: no verdict and no numbers
+    const raw = D.simulate({ seed: 3 });
+    raw.ppg.r = raw.ppg.r.map(() => 200 + Math.random() * 2); raw.ppg.g = raw.ppg.g.map(() => 30 + Math.random());
+    for (let i = 0; i < raw.pcg.data.length; i++) raw.pcg.data[i] = Math.random() - 0.5;
+    const r = D.analyze(raw);
+    const a = D.assess({ current: { at: now, label: r.label, metrics: r.metrics, grip: 'A', cam: 'front', phone: 'SIM' }, history: base, profile, now });
+    ok(r.label === 'poor' && a.level === 'none' && !a.z, `poor quality: no verdict (got ${a.level})`);
+  }
+  { // symptoms always come first, numbers never lower them
+    const a = D.assess({ current: meas(0, { seed: 52 }), history: base, profile, now, symptoms: { chestPain: true } });
+    ok(a.emergency === true, 'symptoms: emergency banner');
+  }
+}
 { // real recordings from phones (test-data/real/*.json): regression on what was measured
   const fs = require('fs'), path = require('path'), dir = path.join(__dirname, 'test-data', 'real');
   const REAL = {

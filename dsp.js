@@ -340,6 +340,108 @@ const DSP = (() => {
     return { ok, SB, ch, pairs, good, share, mc, tau, T };
   }
 
+  // ---------- systolic time intervals (SPEC_METRICS v1) ----------
+  // Per beat: S1, S2 (sound), foot (steepest pulse upstroke) and the dicrotic notch of the pulse wave.
+  // The notch is found on the pulse wave averaged over beats aligned on S2 (the sound gives S2 to a few ms,
+  // and the notch follows S2 by a constant travel time, so this keeps it sharp): first local minimum after the
+  // systolic peak, or, without a true minimum, the point where the fall flattens most. It is then located in
+  // each beat by matching the shape around it.
+  // IVCT = (foot - S1) - (notch - S2): the camera/microphone offset is in both terms and cancels.
+  // Thresholds marked "provisional" are set on simulated data and must be checked on real recordings.
+  const STI_EMPTY = () => ({ ivct: NaN, ivctIQR: NaN, ptt: NaN, pttIQR: NaN, lvetSnd: NaN, lvetPpg: NaN, lvet: NaN, lvetAgreement: null, ivctLvet: NaN, notchQuality: NaN, stiBeats: 0, stiReason: '' });
+  function findNotch(tpl, pj, T, dt) {
+    const amp = tpl[pj] - Math.min(...tpl.slice(Math.max(0, pj - Math.round(300 / dt)), pj + 1));
+    if (!(amp > 0)) return null;
+    const a = pj + Math.round(80 / dt), b = Math.min(tpl.length - 2, pj + Math.round(0.45 * T / dt));
+    for (let j = a; j <= b; j++) {
+      if (tpl[j] < tpl[j - 1] && tpl[j] <= tpl[j + 1]) {
+        let mx = tpl[j];
+        for (let k = j; k < Math.min(tpl.length, j + Math.round(150 / dt)); k++) mx = Math.max(mx, tpl[k]);
+        return { j, kind: 'minimum', q: Math.min(1, (mx - tpl[j]) / amp) };
+      }
+    }
+    // no true minimum: the fall flattens and steepens again (2nd derivative crosses zero downwards)
+    const d1 = j => tpl[j + 1] - tpl[j - 1];
+    let maxDown = 0;
+    for (let j = pj + 1; j <= b; j++) maxDown = Math.min(maxDown, d1(j));
+    for (let j = a + 1; j <= b - 1; j++) {
+      if (d1(j) > d1(j - 1) && d1(j) >= d1(j + 1) && d1(j) < 0 && maxDown < 0) return { j, kind: 'inflection', q: 0.5 * Math.max(0, 1 - d1(j) / maxDown) };
+    }
+    return null;
+  }
+  function sysTimes(Y, pairs, T) {
+    const r = STI_EMPTY(), { y, fs, t0 } = Y, dt = 1000 / fs;
+    const use = pairs.filter(p => p.valid && Number.isFinite(p.ft) && Number.isFinite(p.s1) && Number.isFinite(p.s2) && p.s2 > p.s1);
+    if (use.length < 4) { r.stiReason = 'too few beats with S1, S2 and a pulse wave'; return r; }
+    // average wave aligned on S2, from 500 ms before to 0.75 RR after
+    const pre = 500, L = Math.round((pre + 0.75 * T) / dt);
+    const tpl = new Float64Array(L); let n = 0;
+    for (const p of use) { const i0 = Math.round((p.s2 - pre - t0) / dt); if (i0 >= 0 && i0 + L <= y.length) { for (let j = 0; j < L; j++) tpl[j] += y[i0 + j]; n++; } }
+    if (n < 4) { r.stiReason = 'too few complete pulse waves'; return r; }
+    for (let j = 0; j < L; j++) tpl[j] /= n;
+    // systolic peak: highest point 30-300 ms after the typical foot
+    const footS2 = median(use.map(p => p.ft - p.s2));
+    let pj = -1;
+    for (let j = Math.round((pre + footS2 + 30) / dt); j <= Math.round((pre + footS2 + 300) / dt) && j < L; j++) if (j >= 0 && (pj < 0 || tpl[j] > tpl[pj])) pj = j;
+    const N = pj > 0 ? findNotch(tpl, pj, T, dt) : null;
+    // provisional: a minimum at least 2% of the pulse amplitude deep, or a fall that flattens to 30% of its steepest slope
+    if (!N || (N.kind === 'minimum' ? N.q < 0.02 : N.q < 0.35)) { r.stiReason = 'no dicrotic notch in the pulse wave'; return r; }
+    r.notchQuality = N.q; r.notchKind = N.kind; r.notchTpl = { tpl: Array.from(tpl), pre, dt, peak: pj, notch: N.j };
+    // each beat: shift the shape around the notch (+-120 ms) by up to +-50 ms, take the best match
+    // the foot on the wave averaged over beats aligned on S1 (steepest upstroke)
+    const preF = 100, LF = Math.round((preF + Math.min(700, 0.8 * T)) / dt), tF = new Float64Array(LF); let nF = 0;
+    for (const p of use) { const i0 = Math.round((p.s1 - preF - t0) / dt); if (i0 >= 0 && i0 + LF <= y.length) { for (let j = 0; j < LF; j++) tF[j] += y[i0 + j]; nF++; } }
+    const dF = j => tF[j + 1] - tF[j - 1];
+    let fj = -1;
+    for (let j = 2; j < LF - 2; j++) if (fj < 0 || dF(j) > dF(fj)) fj = j;
+    // sub-sample refinement (10 ms steps)
+    const sub = (g, j) => { const a = g(j - 1), b = g(j), c = g(j + 1), den = a - 2 * b + c; return den ? j + Math.max(-0.5, Math.min(0.5, 0.5 * (a - c) / den)) : j; };
+    const footS1 = sub(dF, fj) * dt - preF, pttT = (N.kind === 'minimum' ? sub(j => -tpl[j], N.j) : N.j) * dt - pre, s1s2 = median(use.map(p => p.s2 - p.s1));
+    // per beat (for the spread and to require the events in each beat): shape matching around the foot and the notch
+    const match = (TPL, j, anchor, preW) => {
+      const w0 = Math.max(0, j - 12), W = TPL.slice(w0, Math.min(TPL.length, j + 13)), i0 = Math.round((anchor - preW - t0) / dt), xc = [];
+      for (let sh = -5; sh <= 5; sh++) { const a = i0 + w0 + sh; xc.push(a < 0 || a + W.length > y.length ? -2 : corr(y.slice(a, a + W.length), W)); }
+      let k = 0;
+      for (let i = 1; i < xc.length; i++) if (xc[i] > xc[k]) k = i;
+      return xc[k] >= 0.5 ? (parab(xc, k) - 5) * dt : null;
+    };
+    const per = [];
+    for (const p of use) {
+      const sf = match(tF, fj, p.s1, preF), sn = match(tpl, N.j, p.s2, pre);
+      if (sf == null || sn == null) continue;
+      const foot = p.s1 + footS1 + sf, notch = p.s2 + pttT + sn, ivct = (foot - p.s1) - (notch - p.s2);
+      per.push({ ivct, ptt: notch - p.s2, lvetP: notch - foot, lvetS: (p.s2 - p.s1) - ivct });
+    }
+    if (per.length < 4) { r.stiReason = 'dicrotic notch not found in enough beats'; return r; }
+    const col = k => per.map(x => x[k]), iqr = v => pct(v, 0.75) - pct(v, 0.25);
+    // values from the averaged waves (more precise than per-beat medians on a noisy camera signal: about
+    // 7 vs 10 ms SD of IVCT between simulated recordings); spreads (IQR) from the beats
+    r.ivct = footS1 - pttT; r.ivctIQR = iqr(col('ivct'));
+    r.ptt = pttT; r.pttIQR = iqr(col('ptt'));
+    // LVET from sound (S1S2 - IVCT) and from the pulse wave (notch - foot, per beat). Note: with events from the
+    // same beats these are algebraically the same quantity, so they can only differ by averaging.
+    r.lvetSnd = s1s2 - r.ivct; r.lvetPpg = median(col('lvetP'));
+    r.lvetAgreement = Math.abs(r.lvetSnd - r.lvetPpg) <= 30;
+    r.lvet = r.lvetAgreement ? (r.lvetSnd + r.lvetPpg) / 2 : r.lvetSnd;
+    r.stiBeats = per.length;
+    // physiologically impossible values mean the events were not found correctly: show nothing rather than a guess
+    if (!(r.ivct >= 0 && r.ivct <= 200 && r.lvet >= 150 && r.lvet <= 450)) {
+      const keep = { notchQuality: r.notchQuality, stiBeats: r.stiBeats };
+      return Object.assign(STI_EMPTY(), keep, { stiReason: `implausible values (IVCT ${Math.round(r.ivct)} ms, LVET ${Math.round(r.lvet)} ms)` });
+    }
+    r.ivctLvet = r.ivct / r.lvet;
+    return r;
+  }
+  // normalised RMSSD of consecutive pulse intervals (RR filtered to 0.6-1.6 x median)
+  function nRMSSD(feet) {
+    const rr = [];
+    for (let i = 1; i < feet.length; i++) rr.push(feet[i] - feet[i - 1]);
+    const m = median(rr), okI = v => v > 0.6 * m && v < 1.6 * m, d = [];
+    for (let i = 1; i < rr.length; i++) if (okI(rr[i]) && okI(rr[i - 1])) d.push(rr[i] - rr[i - 1]);
+    const v = rr.filter(okI);
+    return d.length >= 3 ? Math.sqrt(mean(d.map(x => x * x))) / mean(v) : NaN;
+  }
+
   function processAcc(acc, feet) {
     if (!acc || !acc.t || acc.t.length < 120) return null;
     const fs = 50, t0 = acc.t[0], t1 = acc.t[acc.t.length - 1];
@@ -356,7 +458,8 @@ const DSP = (() => {
     const C = raw.pcg && raw.pcg.data && raw.pcg.data.length > raw.pcg.fs * 4 ? pcgEnvelope(raw.pcg) : null;
     out.ppg = P; out.pcg = C;
     out.durS = P.ok ? (P.y.length / P.fs) : C ? C.x.length / C.fs : 0;
-    out.metrics = { hrPPG: P.ok ? P.hr : NaN, hrPCG: NaN, delayMed: NaN, delayIQR: NaN, s1s2Med: NaN, systFrac: NaN, deficitN: 0, rrCV: P.ok ? P.rrCV : NaN };
+    out.metrics = { hrPPG: P.ok ? P.hr : NaN, hrPCG: NaN, delayMed: NaN, delayIQR: NaN, s1s2Med: NaN, systFrac: NaN, deficitN: 0, rrCV: P.ok ? P.rrCV : NaN, nRMSSD: P.ok ? nRMSSD(P.beats.map(b => b.ft)) : NaN };
+    Object.assign(out.metrics, STI_EMPTY(), { stiReason: 'heart sounds and pulse wave were not both found' });
     out.pairs = []; out.deficits = [];
     let pcgOk = false, pcgSQI = 0;
 
@@ -410,7 +513,8 @@ const DSP = (() => {
             const s1med = median(good.map(p => p.s1a));
             // Found on a real recording (green light, 2026-12-11): a beat flagged "no pulse" had a weaker pulse
             // wave of the usual shape (correlation 0.76 with the averaged wave) that beat detection missed.
-            // A heard beat counts as "without pulse" only if no wave of the usual shape is near its expected time.
+            // A heard beat counts as "without pulse" only if no wave of the usual shape is near its expected time
+            // (shape correlation >= 0.7: the real weak wave 0.83, a simulated premature beat without pulse 0.54).
             const W0 = -100, WL = Math.round(0.35 * P.fs), segAt = ft => { const i0 = Math.round((ft + W0 - P.t0) / 1000 * P.fs); return i0 >= 0 && i0 + WL <= P.y.length ? P.y.slice(i0, i0 + WL) : null; };
             const tpl = new Float64Array(WL); let tn = 0;
             for (const p of good) { const sg = segAt(p.ft); if (sg) { for (let j = 0; j < WL; j++) tpl[j] += sg[j]; tn++; } }
@@ -425,13 +529,14 @@ const DSP = (() => {
               const p2 = near(pk.t + 0.85 * best.gap, 0.25 * best.gap);
               if (!p2 || p2.amp < 0.25 * s1med) continue;
               const wc = waveNear(pk.t - best.ta);
-              if (wc >= 0.5) { (out.weakBeats = out.weakBeats || []).push({ t: pk.t, corr: wc }); continue; }
+              if (wc >= 0.7) { (out.weakBeats = out.weakBeats || []).push({ t: pk.t, corr: wc }); continue; }
               out.deficits.push({ t: pk.t, s2: p2.t, amp: pk.amp });
             }
             out.metrics.deficitN = out.deficits.length;
             const s1t = good.map(p => p.s1).concat(out.deficits.map(d => d.t)).sort((a, b) => a - b), iv = [];
             for (let i = 1; i < s1t.length; i++) { const v = s1t[i] - s1t[i - 1]; if (v > 250 && v < 2000) iv.push(v); }
             if (iv.length > 2) out.metrics.hrPCG = 60000 / median(iv);
+            Object.assign(out.metrics, sysTimes(P, good, T));
           }
         }
       }
@@ -462,8 +567,8 @@ const DSP = (() => {
         Object.assign(m, {
           hrPPG: fiv.length > 2 ? 60000 / median(fiv) : NaN, hrPCG: 60000 / T,
           delayMed: median(d), delayIQR: pct(d, 0.75) - pct(d, 0.25), s1s2Med: median(s), systFrac: median(s) / T,
-          deficitN: NaN, rrCV: rrN.length > 2 ? std(rrN) / mean(rrN) : NaN,
-        });
+          deficitN: NaN, rrCV: rrN.length > 2 ? std(rrN) / mean(rrN) : NaN, nRMSSD: nRMSSD(good.map(p => p.ft)),
+        }, sysTimes(ch, good, T));
         const feet = good.map(p => p.ft);
         out.anchor = 'sound';
         out.ppg = { ok: true, fs: ch.fs, t0: ch.t0, y: ch.y, beats: good.map(p => ({ ft: p.ft, pk: p.pk, c: p.c })), sqi: share, channel: ch.name, snr: P.snr, mean: ch.mean, medRR: T, hr: m.hrPPG, rrCV: m.rrCV, anchored: true };
@@ -495,13 +600,82 @@ const DSP = (() => {
     return out;
   }
 
+  // ---------- assessment (SPEC_METRICS v1, sections 2-3): baseline, z-scores, traffic light ----------
+  // No diagnoses: the levels only say how readings compare with reference values and the person's own baseline.
+  const DAYMS = 864e5;
+  // direction of concern: +1 = rising is a concern, -1 = falling is a concern
+  const CONCERN = { hr: 1, ivct: 1, ivctLvet: 1, lvet: -1, lveti: -1, s1s2: -1, deficit: 1 };
+  const LABELS = { hr: 'Heart rate', ivct: 'IVCT', ivctLvet: 'IVCT/LVET', lvet: 'LVET', lveti: 'LVETI', s1s2: 'S1–S2', deficit: 'Beats without pulse', ptt: 'PTT', nRMSSD: 'Rhythm irregularity' };
+  // Weissler index: heart-rate-corrected LVET (reference from ECG-based studies, not validated for phones)
+  function lveti(lvet, hr, sex) {
+    if (!Number.isFinite(lvet) || !Number.isFinite(hr)) return NaN;
+    return sex === 'male' ? lvet + 1.7 * hr : sex === 'female' ? lvet + 1.6 * hr : NaN;
+  }
+  const LVETI_LOW = { male: 393, female: 398 };
+  function keyMetrics(e, sex) {
+    const m = e.metrics || {}, hr = Number.isFinite(m.hrPCG) ? m.hrPCG : m.hrPPG;
+    return { hr, ivct: m.ivct, ivctLvet: m.ivctLvet, lvet: m.lvet, lveti: lveti(m.lvet, hr, sex), s1s2: m.s1s2Med, deficit: m.deficitN, ptt: m.ptt, nRMSSD: m.nRMSSD };
+  }
+  function sdFloor(k, mu, sd) {
+    const f = [sd, 0.03 * Math.abs(mu)];
+    if (k === 'hr') f.push(3); else if (k === 'deficit') f.push(1); else if (k !== 'ivctLvet') f.push(5);
+    return Math.max(...f.filter(Number.isFinite));
+  }
+  function assess({ current, history = [], profile = {}, now = Date.now(), symptoms = {}, hfCheck = {} } = {}) {
+    const out = { emergency: !!(symptoms.chestPain || symptoms.breathless || symptoms.fainted), level: 'none', reasons: [], notes: [], z: null, baseline: null };
+    if (!current || current.label === 'poor' || !current.metrics) { out.reasons.push('Measurement failed. Please measure again.'); return out; }
+    const sex = profile.sex, cur = keyMetrics(current, sex);
+    const sameSetup = e => e.grip === current.grip && e.cam === current.cam && e.phone === current.phone && (e.label === 'good' || e.label === 'fair');
+    // baseline: same grip + camera + phone, quality fair or better, last 14 days without the last 2
+    const bl = history.filter(e => sameSetup(e) && e.at >= now - 14 * DAYMS && e.at < now - 2 * DAYMS).map(e => keyMetrics(e, sex));
+    const base = {};
+    for (const k of Object.keys(LABELS)) {
+      const v = bl.map(x => x[k]).filter(Number.isFinite);
+      if (v.length >= 3) { const mu = mean(v); base[k] = { mean: mu, sd: sdFloor(k, mu, std(v)), n: v.length }; }
+    }
+    out.baseline = { n: bl.length, metrics: base };
+    if (bl.length < 3) out.notes.push(`Baseline: ${bl.length} of at least 3 measurements with this grip, camera and phone (made 2–14 days ago).`);
+    const zOf = (k, v) => base[k] && Number.isFinite(v) ? (v - base[k].mean) / base[k].sd : NaN;
+    const concerning = (k, z) => CONCERN[k] && Number.isFinite(z) && CONCERN[k] * z >= 2;
+    out.z = {};
+    for (const k of Object.keys(LABELS)) if (base[k]) { const z = zOf(k, cur[k]); out.z[k] = { value: cur[k], mean: base[k].mean, sd: base[k].sd, z, concern: concerning(k, z) }; }
+    const orange = [], yellow = [];
+    // (a) the same reading differs from the baseline in the concerning direction on >= 2 of the last 3 days
+    const recent = history.filter(e => sameSetup(e) && e.at > now - 3 * DAYMS && e.at < now).concat([current]);
+    for (const k of ['ivct', 'ivctLvet', 'lveti', 'hr']) {
+      const days = new Set();
+      for (const e of recent) if (concerning(k, zOf(k, keyMetrics(e, sex)[k]))) days.add(Math.floor((now - (e.at ?? now)) / DAYMS));
+      if (days.size >= 2) orange.push(`${LABELS[k]} differs from your baseline on ${days.size} of the last 3 days.`);
+    }
+    const hr = cur.hr;
+    if (hr > 120 || hr < 40) orange.push(`Resting heart rate ${Math.round(hr)} bpm.`);
+    if (cur.deficit >= 3) orange.push(`${cur.deficit} beats without pulse in this recording.`);
+    if (hfCheck.weightGainKg3d > 2) orange.push(`Weight gain of ${hfCheck.weightGainKg3d} kg in 3 days.`);
+    if (hfCheck.worse) orange.push('Breathlessness or swelling worse than usual.');
+    if ((hr >= 101 && hr <= 120) || (hr >= 40 && hr <= 49)) yellow.push(`Resting heart rate ${Math.round(hr)} bpm.`);
+    // provisional threshold, to be tuned on data
+    if (cur.nRMSSD > 0.10) yellow.push('Irregular rhythm between beats.');
+    if (cur.deficit >= 1 && cur.deficit <= 2) yellow.push(`${cur.deficit} beat${cur.deficit > 1 ? 's' : ''} without pulse in this recording.`);
+    if (LVETI_LOW[sex] && cur.lveti < LVETI_LOW[sex]) yellow.push(`LVETI ${Math.round(cur.lveti)} ms is below the reference (${LVETI_LOW[sex]} ms; reference from ECG-based studies, not validated for phones).`);
+    if (!LVETI_LOW[sex]) out.notes.push('LVETI needs sex in the profile.');
+    for (const k of Object.keys(CONCERN)) if (out.z[k] && out.z[k].concern) yellow.push(`${LABELS[k]} differs from your baseline today.`);
+    if (current.metrics.lvetAgreement === false) yellow.push('The two LVET estimates disagree by more than 30 ms.');
+    if (orange.length) { out.level = 'orange'; out.reasons = orange.concat(yellow); }
+    else if (yellow.length) { out.level = 'yellow'; out.reasons = yellow; }
+    else out.level = 'green';
+    return out;
+  }
+
   // ---------- simulation (clearly labelled demo data) ----------
   function rng(seed) {
     let a = seed >>> 0;
     return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
   }
   function simulate(opt = {}) {
-    const o = Object.assign({ dur: 20, hr: 72, delay: 230, s1s2: 330, pvcAt: 9, noise: 0.08, ppgNoise: 0.35, seed: 7, audioOffset: 0 }, opt);
+    const o = Object.assign({ dur: 20, hr: 72, delay: 230, s1s2: 330, pvcAt: 9, noise: 0.08, ppgNoise: 0.35, seed: 7, audioOffset: 0, ivct: 50, notch: true }, opt);
+    // ground truth (SPEC_METRICS v1): pulse foot (steepest upstroke) = S1 + IVCT + PTT, dicrotic notch = S2 + PTT,
+    // so LVET = S1S2 - IVCT. Default PTT keeps the old meaning of "delay": foot = S1 + delay + 90 ms.
+    const ptt = opt.ptt != null ? opt.ptt : o.delay + 90 - 50;
     const R = rng(o.seed), gauss = () => Math.sqrt(-2 * Math.log(R() + 1e-12)) * Math.cos(2 * Math.PI * R());
     const fs = 4000, N = o.dur * fs, pcg = new Float32Array(N), RR = 60000 / o.hr;
     const beats = []; // {s1, pulse:boolean, s1s2}
@@ -532,10 +706,19 @@ const DSP = (() => {
     for (let i = 0; i < N; i++) { hum = 0.995 * hum + 0.05 * gauss(); pcg[i] += o.noise * gauss() + 0.02 * hum; }
     // PPG frames at ~30 fps with jitter
     const pt = [], pr = [], pg = [];
-    const pulseShape = s => (s < 0 ? 0 : Math.exp(-0.5 * ((s - 150) / 60) ** 2) + 0.35 * Math.exp(-0.5 * ((s - 390) / 80) ** 2));
+    // s = time from the foot. Systolic wave: rising half-Gaussian whose steepest point is the foot (mean = sigma),
+    // slower fall; with a notch: a dip at LVET and the diastolic (reflected) wave after it; without: a smooth fall
+    const SR = 70;
+    const pulseShape = (s, lvet) => {
+      if (s < -3 * SR) return 0;
+      let v = s < SR ? Math.exp(-0.5 * ((s - SR) / SR) ** 2) : Math.exp(-0.5 * ((s - SR) / (o.notch ? 0.45 * lvet : 0.6 * lvet)) ** 2);
+      if (o.notch) v += 0.35 * Math.exp(-0.5 * ((s - lvet - 60) / 50) ** 2) - 0.1 * Math.exp(-0.5 * ((s - lvet) / 20) ** 2);
+      return v;
+    };
+    for (const b of beats) { b.foot = b.s1 + o.ivct + ptt; b.lvet = b.s1s2 - o.ivct; }
     for (let tt = 0; tt < o.dur * 1000; tt += 33.3 + 2 * (R() - 0.5)) {
       let v = 0;
-      for (const b of beats) if (b.pulse) { const s = tt - (b.s1 + o.delay); if (s > -50 && s < 900) v += pulseShape(s); }
+      for (const b of beats) if (b.pulse) { const s = tt - b.foot; if (s > -250 && s < 1000) v += pulseShape(s, b.lvet); }
       const drift = 2 * Math.sin(tt / 4000) + 0.004 * tt / 10;
       pt.push(+tt.toFixed(2));
       pr.push(170 + drift - 3 * v + o.ppgNoise * gauss());
@@ -550,7 +733,7 @@ const DSP = (() => {
     return {
       v: 1, kind: 'sim', created: new Date().toISOString(), mode: 'sim', cam: 'sim',
       pcg: { fs, t0: o.audioOffset, data: pcg }, ppg: { t: pt, r: pr, g: pg }, acc: { t: at, z: az },
-      truth: { beats, delay: o.delay },
+      truth: { beats, delay: o.delay, ivct: o.ivct, ptt, lvet: o.s1s2 - o.ivct, notch: o.notch },
     };
   }
 
@@ -589,6 +772,6 @@ const DSP = (() => {
     return { kind: o.kind === 'sim' ? 'sim' : 'file', created: o.created, mode: o.mode, cam: o.cam, device: o.device, meta: o.meta || null, pcg: { fs: o.pcg.fs, t0: o.pcg.t0, data }, ppg: o.ppg, acc: o.acc };
   }
 
-  return { analyze, simulate, serialize, deserialize, decimateAudio, median, pct, mean, std, filtfilt, band, butter };
+  return { assess, lveti, analyze, simulate, serialize, deserialize, decimateAudio, median, pct, mean, std, filtfilt, band, butter };
 })();
 if (typeof module !== 'undefined') module.exports = DSP;
