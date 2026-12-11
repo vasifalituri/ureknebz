@@ -1,0 +1,53 @@
+{
+  "app": "UrekNebz",
+  "kind": "diagnostics",
+  "appVersion": "0.6.0",
+  "created": "2026-12-11T11:49:08.597Z",
+  "userAgent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36",
+  "model": "23090RA98G",
+  "secureContext": true,
+  "microphone": {
+    "requested": { "echoCancellation": false, "noiseSuppression": false, "autoGainControl": false, "channelCount": 1 },
+    "applied": { "sampleRate": 48000, "sampleSize": 16, "channelCount": 1, "echoCancellation": false, "noiseSuppression": false, "autoGainControl": false, "latency": 0.04 },
+    "label": "Default",
+    "audioContextRate": 48000,
+    "baseLatency": 0.005333333333333333,
+    "audioWorklet": true
+  },
+  "camera": {
+    "which": "front",
+    "applied": { "width": 240, "height": 320, "frameRate": 30, "facingMode": "user", "resizeMode": "none", "exposureTime": 300.11058, "exposureMode": "continuous" },
+    "label": "camera 1, facing front",
+    "torchAvailable": false,
+    "torchOn": false,
+    "capabilities": {
+      "exposureMode": ["continuous", "manual"],
+      "whiteBalanceMode": ["continuous", "manual"],
+      "focusMode": ["manual"],
+      "exposureCompensation": { "max": 4, "min": -4, "step": 0.1666666716337204 },
+      "frameRate": { "max": 30, "min": 0 },
+      "exposureTime": { "max": 2000, "min": 1, "step": 0.1 }
+    },
+    "requestVideoFrameCallback": true
+  },
+  "timestampSource": "camera capture time",
+  "devices": ["audio: Default", "audio: Speakerphone", "audio: Headset earpiece", "video: camera 1, facing front", "video: camera 0, facing back"],
+  "check10s": null,
+  "fingerOnly": {
+    "at": "2026-12-11T11:49:01.841Z",
+    "screenLight": "green",
+    "frames": 378,
+    "correlation": null,
+    "trace": "{\"wave\":{\"n\":11,\"hr\":51.5,\"step\":10,\"tauMin\":-200,\"y\":[0.131,0.13,0.127,0.118,0.1,0.075,0.048,0.024,0.008,0,0.002,0.01,0.024,0.041,0.063,0.093,0.136,0.194,0.268,0.355,0.448,0.54,0.623,0.692,0.745,0.785,0.816,0.845,0.874,0.905,0.936,0.961,0.978,0.985,0.983,0.976,0.969,0.967,0.973,0.983,0.994,1,0.997,0.983,0.961,0.935,0.911,0.894,0.885,0.882,0.882,0.879,0.869,0.85,0.826,0.8,0.779,0.769,0.771,0.78,0.791,0.798,0.793,0.777,0.752,0.724,0.698,0.68,0.672,0.672,0.673,0.672,0.662,0.643,0.617,0.589,0.564,0.546,0.536,0.531,0.526,0.514,0.493,0.463,0.429,0.396,0.37,0.354,0.349,0.35,0.352,0.351,0.344,0.331,0.316,0.303,0.298,0.303,0.318,0.338,0.359]},\"gripA\":null}"
+  },
+  "last10s": {
+    "windowS": 10,
+    "screenLight": null,
+    "exposureLock": null,
+    "pulseMap": null,
+    "band20to150": { "medianDb": -61.3, "p95Db": -54.95, "peaksAboveBackgroundDb": 6.36, "patternPeriodS": 1.06, "patternStrength": 0.1 },
+    "avgLevelDb": { "below20": -112.46, "band20to150": -73.95, "band150to500": -61.9 },
+    "camera": { "fps": 27.28, "frameJitterMs": 6.69, "redMean": 124.15, "greenMean": 133.98, "imageSpread": 17.28, "fingerShare": 0.08, "pulseAmp": 10.9, "redClipShare": 0.01 }
+  },
+  "note": "Phone flat on the table. Compared offline with the averaged pulse wave of the grip-A green recordings in test-data/real (same phone): correlation 0.90 (1347), 0.97 (1350), 0.96 (1505), 0.98 (1506), 0.94 (1507); 0.48 with the white-light recording 1011."
+}
