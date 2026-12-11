@@ -62,6 +62,7 @@ ol.steps{margin:0;padding-left:22px}ol.steps li{margin:0 0 8px;font-size:15px}
     <div id="phaseSub">Waiting for permission…</div>
     <div><span id="pFinger" class="pill">Finger: —</span><span id="pMic" class="pill">Microphone: —</span></div>
     <canvas id="liveCv" aria-label="Live signal: blue line is the pulse wave, red bar is the microphone level"></canvas>
+    <div id="recTest" class="hint"></div>
     <div id="recErr"></div>
     <button class="btn sec" id="bStop">Stop</button>
   </div>
@@ -166,6 +167,7 @@ table.cmp td.num{text-align:right;white-space:nowrap}
     <button class="btn sec" id="bPng">Report (PNG)</button>
   </div>
   <button class="btn sec" id="bShare">Send to doctor (share)</button>
+  <div id="resTest"></div>
   <button class="btn main" id="bAgain">Measure again</button>
   <button class="btn ghost" id="bHome">Home</button>
   <p class="disc">The S1 → pulse delay depends on this phone’s camera and microphone latency: compare it only over time, on the same phone and with the same grip. This is not a diagnosis.</p>
@@ -223,6 +225,63 @@ textarea.out{width:100%;height:160px;font:12px/1.4 ui-monospace,Consolas,monospa
   <button class="btn sec" id="bDiagBack">Stop and go home</button>
 </section>
 
+<style>
+.inp{width:100%;min-height:48px;border:1.5px solid var(--line);border-radius:12px;font:inherit;font-size:17px;padding:8px 12px;background:#FBFAF7;color:var(--ink)}
+.inp:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.banner.test{background:#E9E6F5;color:#33295E;border:1px solid #CFC8EA}
+.hero{display:flex;gap:16px;align-items:baseline;flex-wrap:wrap}
+.hero .num{font-size:64px;font-weight:800;letter-spacing:-1.5px;line-height:1}
+.hero .txt{font-size:18px;font-weight:600;flex:1 1 200px}
+.bar{height:10px;border-radius:5px;background:#EEE9E0;overflow:hidden;min-width:60px}
+.bar i{display:block;height:100%;background:var(--ink);border-radius:5px}
+.tbl tr.grp td{font-weight:800;padding-top:14px;border-bottom:1.5px solid var(--ink)}
+.tbl.log{font-size:13px}
+.tbl.log td,.tbl.log th{white-space:nowrap}
+.lnk{background:none;border:0;color:var(--blue);font:inherit;font-weight:700;padding:4px 6px;cursor:pointer;min-height:32px}
+.lnk.del{color:var(--red)}
+</style>
+<section id="tset" class="view">
+  <h1>Technical test</h1>
+  <p class="sub">For the volunteer test. Every measurement is saved to the test log on this phone, including poor ones. Use codes only, never names.</p>
+  <div class="card">
+    <p class="lbl">Volunteer code</p>
+    <div class="flexrow"><input id="tCode" class="inp" placeholder="V01" autocomplete="off" autocapitalize="characters" spellcheck="false" style="flex:1"><button class="btn sec" id="bTNext" style="width:auto;margin:0;white-space:nowrap">Next volunteer</button></div>
+    <p class="hint" id="tCodeHint"></p>
+    <p class="lbl" style="margin-top:14px">Age group</p>
+    <div class="seg" id="segAge"><button data-v="&lt;40">&lt;40</button><button data-v="40-59">40–59</button><button data-v="60+">60+</button></div>
+    <p class="lbl" style="margin-top:14px">Grip</p>
+    <div class="seg" id="segGripT"><button data-v="A">A · Sitting</button><button data-v="B">B · Reclining</button></div>
+    <p class="lbl" style="margin-top:14px">Camera</p>
+    <div class="seg" id="segCamT"><button data-v="front">Front + screen light</button><button data-v="rear">Rear + flashlight</button></div>
+    <p class="lbl" style="margin-top:14px">Duration</p>
+    <div class="seg" id="segDurT"><button data-v="15">15 s</button><button data-v="20">20 s</button><button data-v="30">30 s</button></div>
+    <p class="lbl" style="margin-top:14px">Phone model</p>
+    <input id="tPhone" class="inp" autocomplete="off" spellcheck="false" placeholder="e.g. Samsung Galaxy A52">
+    <p class="hint">Filled in automatically. Correct it if it is wrong or empty.</p>
+  </div>
+  <div id="tErr"></div>
+  <button class="btn main" id="bTGo">Start test measurement</button>
+  <button class="btn sec" id="bTRes">Test results</button>
+  <button class="btn ghost" id="bTBack">Home</button>
+  <p class="disc">Research prototype. Not a medical device and does not diagnose. The test log stays on this phone until you download it.</p>
+</section>
+
+<section id="tres" class="view">
+  <h1>Technical test results</h1>
+  <p class="sub">“Both channels clean” means the measurement reached quality good or fair: heart sounds and pulse wave were both usable. Poor means no usable numbers.</p>
+  <div class="card" id="tHero"></div>
+  <div class="card" style="overflow-x:auto"><h3>Both channels clean, by group</h3><table class="tbl" id="tSum"></table></div>
+  <div class="card" style="overflow-x:auto"><h3>All measurements</h3><table class="tbl log" id="tLog"></table></div>
+  <div class="row2">
+    <button class="btn sec" id="bTCsv">Download CSV</button>
+    <button class="btn sec" id="bTAll">Download all</button>
+  </div>
+  <p class="hint">CSV: one row per measurement, opens in Excel. “Download all”: the log and every recording in one .json file.</p>
+  <div id="tMsg"></div>
+  <button class="btn sec" id="bTResBack">Back to test setup</button>
+  <div id="tClearBox"><button class="btn ghost" id="bTClear">Clear test log</button></div>
+</section>
+
 <section id="hist" class="view">
   <h1>History and personal baseline</h1>
   <p class="sub">Real measurements with quality better than “poor” are stored on this phone. The baseline uses measurements made with the same grip and camera.</p>
@@ -241,7 +300,7 @@ textarea.out{width:100%;height:160px;font:12px/1.4 ui-monospace,Consolas,monospa
 'use strict';
 const $ = s => document.querySelector(s);
 const APP_VER = '0.2';
-const views = ['home', 'rec', 'res', 'hist', 'diag'];
+const views = ['home', 'rec', 'res', 'hist', 'diag', 'tset', 'tres'];
 function show(id) { if (id !== 'diag' && D) stopDiag(); for (const v of views) $('#' + v).classList.toggle('on', v === id); if (id !== 'rec') window.scrollTo(0, 0); }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const fmt = (v, d = 0) => Number.isFinite(v) ? v.toFixed(d) : '—';
@@ -268,6 +327,9 @@ function bindSeg(id, key, conv = x => x, obj = set, onChange) {
 }
 bindSeg('#segGrip', 'grip'); bindSeg('#segCam', 'cam'); bindSeg('#segDur', 'dur', Number);
 bindSeg('#segCamD', 'cam', x => x, set, () => { if (D) startDiag(); });
+bindSeg('#segGripT', 'grip'); bindSeg('#segCamT', 'cam'); bindSeg('#segDurT', 'dur', Number);
+const TS = Object.assign({ code: '', age: '', phone: '' }, store.get('urek.testset', {})); // test setup form
+bindSeg('#segAge', 'age', x => x, TS, () => store.set('urek.testset', TS));
 const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 function renderHow() {
   const s = [];
@@ -358,10 +420,11 @@ function errText(e) {
   if (n === 'NotReadableError') return 'The camera or microphone is in use by another app. Close other apps.';
   return 'Error: ' + ((e && e.message) || e);
 }
-function homeErr(msg) { show('home'); $('#homeErr').innerHTML = msg ? `<p class="err">${esc(msg)}</p>` : ''; }
+function homeErr(msg) { const t = !!TEST; show(t ? 'tset' : 'home'); $(t ? '#tErr' : '#homeErr').innerHTML = msg ? `<p class="err">${esc(msg)}</p>` : ''; }
 
 async function startMeasure() {
-  $('#homeErr').innerHTML = '';
+  $('#homeErr').innerHTML = ''; $('#tErr').innerHTML = '';
+  $('#recTest').textContent = TEST ? `Technical test: ${TEST.code} · age ${TEST.age} · grip ${set.grip} · ${set.cam} camera` : '';
   if (!window.isSecureContext) return homeErr('Open this page over HTTPS to use the camera and microphone.');
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return homeErr('This browser does not support camera and microphone access. Use Chrome (Android) or Safari (iPhone).');
   // everything that needs the tap happens before the first await
@@ -443,7 +506,7 @@ async function startMeasure() {
     setPhase('Get ready: ' + k, 'Position the phone and place your finger on the camera.');
     beep(ac, 880, 0.12);
     await sleep(1000);
-    if (S.abort) { await cleanup(); ac.close().catch(() => { }); return show('home'); }
+    if (S.abort) { await cleanup(); ac.close().catch(() => { }); return show(TEST ? 'tset' : 'home'); }
   }
   await sleep(250);
   S.recStart = performance.now(); S.recording = true; S.startRec();
@@ -892,19 +955,24 @@ function openResult(raw) {
   RAW = raw;
   try { R = DSP.analyze(raw); } catch (e) { return homeErr('Analysis error: ' + e.message); }
   const m = R.metrics;
-  if (raw.kind === 'live' && R.label !== 'poor') {
+  const isTest = raw.kind === 'live' && !!TEST;
+  if (raw.kind === 'live' && !isTest && R.label !== 'poor') {
     const h = store.get('urek.hist', []);
     h.push({ ts: raw.created, grip: raw.mode, cam: raw.cam, label: R.label, score: R.score, hrPPG: m.hrPPG, hrPCG: m.hrPCG, delay: m.delayMed, s1s2: m.s1s2Med, def: m.deficitN, cv: m.rrCV });
     store.set('urek.hist', h.slice(-200));
     R._saved = true;
   }
   show('res');
-  $('#resBanner').innerHTML = raw.kind === 'sim' ? '<div class="banner sim">SIMULATION: not a real measurement, synthetic data for demonstration.</div>'
+  $('#resTest').innerHTML = '';
+  if (isTest) logTest(raw, R);
+  $('#resBanner').innerHTML = isTest ? `<div class="banner test">TECHNICAL TEST · ${esc(TEST.code)} · age ${esc(TEST.age)} · grip ${esc(raw.mode)} · ${esc(raw.cam)} camera · <span id="resLogMsg">saving to test log…</span></div>`
+    : raw.kind === 'sim' ? '<div class="banner sim">SIMULATION: not a real measurement, synthetic data for demonstration.</div>'
     : raw.kind === 'file' ? `<div class="banner file">Recording opened from file: ${esc(new Date(raw.created).toLocaleString('en-GB'))}</div>` : '';
   const lab = { good: 'Signal quality: good', fair: 'Signal quality: fair', poor: 'Weak signal: please measure again' }[R.label];
   $('#resBadge').innerHTML = `<div class="badge ${R.label}"><span class="dot"></span><span>${lab} (${R.score}/100)</span></div>`;
   const sf = Number.isFinite(m.systFrac) ? `${fmt(m.systFrac * 100)}% of the heart cycle` : '';
-  $('#tiles').innerHTML = [
+  const poor = R.label === 'poor';
+  $('#tiles').innerHTML = poor ? '' : [
     tile('Pulse (camera)', fmt(m.hrPPG), 'bpm', R.ppg.ok ? `${R.ppg.beats.length} pulse waves` : 'no signal', 'blue'),
     tile('Heartbeat (sound)', fmt(m.hrPCG), 'bpm', R.quality.pcgOk ? 'from S1' : (R.pcgOnly ? 'sound-only analysis' : 'sounds unclear'), 'red'),
     tile('S1 → pulse', fmt(m.delayMed), 'ms', Number.isFinite(m.delayIQR) ? `relative, spread ±${fmt(m.delayIQR / 2)} ms` : 'relative measure'),
@@ -917,13 +985,16 @@ function openResult(raw) {
   const wr = $('#winR'); wr.max = String(Math.max(0, dur - 6).toFixed(1)); wr.value = String(Math.min(Number(wr.max), 2));
   drawMain();
   const E = R.ens;
-  $('#ensFig').style.display = E && R.timing ? '' : 'none';
-  if (E && R.timing) {
+  $('#ensFig').style.display = E && R.timing && !poor ? '' : 'none';
+  if (E && R.timing && !poor) {
     const d = prepCanvas($('#ensCv'), 190); drawEnsemble(d.c, 0, 0, d.w, d.h, R);
     $('#ensLegend').innerHTML = `Average heart cycle (${E.n} beats, aligned to pulse arrival): <b class="r">red</b> area is heart-sound energy, <b class="b">blue</b> line is the pulse wave. S1–S2: ${fmt(m.s1s2Med)} ms.`;
   }
   $('#tipsBox').innerHTML = R.tips.length ? `<div class="card"><h3>For the next measurement</h3><ul class="tips">${R.tips.map(t => `<li>${TIPS[t] || t}</li>`).join('')}</ul></div>` : '';
-  renderBaseline();
+  $('#baseBox').style.display = poor || isTest ? 'none' : '';
+  if (!poor && !isTest) renderBaseline();
+  if (isTest) $('#resTest').innerHTML = `<div class="row2"><button class="btn sec" id="bTNextR">Next volunteer</button><button class="btn sec" id="bTResR">Test results</button></div>`;
+  if (isTest) { $('#bTNextR').onclick = () => { TS.code = nextCode(); TS.age = ''; store.set('urek.testset', TS); openTestSetup(); }; $('#bTResR').onclick = () => { TEST = null; openTestResults(); }; }
 }
 function drawMain() {
   if (!R) return;
@@ -988,7 +1059,7 @@ function reportCanvas() {
   const qcol = { good: C.acc, fair: '#A86A12', poor: C.red }[R.label];
   c.fillStyle = qcol; c.font = `700 30px ${F}`; c.fillText({ good: 'Signal quality: good', fair: 'Signal quality: fair', poor: 'Weak signal' }[R.label] + ` (${R.score}/100)`, 60, y + 20);
   y += 60;
-  const items = [['Pulse (camera)', fmt(m.hrPPG) + ' bpm'], ['Heartbeat (sound)', fmt(m.hrPCG) + ' bpm'], ['S1 → pulse (relative)', fmt(m.delayMed) + ' ms'], ['Systole (S1–S2)', fmt(m.s1s2Med) + ' ms'], ['Beats without pulse', String(m.deficitN || 0)], ['Rhythm variability', fmt(m.rrCV * 100, 1) + ' %']];
+  const items = R.label === 'poor' ? [] : [['Pulse (camera)', fmt(m.hrPPG) + ' bpm'], ['Heartbeat (sound)', fmt(m.hrPCG) + ' bpm'], ['S1 → pulse (relative)', fmt(m.delayMed) + ' ms'], ['Systole (S1–S2)', fmt(m.s1s2Med) + ' ms'], ['Beats without pulse', String(m.deficitN || 0)], ['Rhythm variability', fmt(m.rrCV * 100, 1) + ' %']];
   items.forEach(([k, v], i) => {
     const cx = 60 + (i % 3) * 330, cy = y + Math.floor(i / 3) * 130;
     c.fillStyle = '#FFFFFF'; c.fillRect(cx, cy, 310, 112); c.strokeStyle = '#DDD9CF'; c.strokeRect(cx + .5, cy + .5, 309, 111);
@@ -1016,6 +1087,153 @@ $('#bShare').onclick = () => {
     } catch (e) { }
   }, 'image/png');
 };
+
+// ---------- IndexedDB: recordings stay on this phone ----------
+const idb = (() => {
+  let p = null;
+  const open = () => p || (p = new Promise((res, rej) => {
+    const q = indexedDB.open('ureknebz', 1);
+    q.onupgradeneeded = () => { const db = q.result; for (const n of ['recs', 'kv']) if (!db.objectStoreNames.contains(n)) db.createObjectStore(n); };
+    q.onsuccess = () => res(q.result); q.onerror = () => { p = null; rej(q.error); };
+  }));
+  const tx = async (st, mode, fn) => {
+    const db = await open();
+    return new Promise((res, rej) => { const t = db.transaction(st, mode), r = fn(t.objectStore(st)); t.oncomplete = () => res(r && r.result); t.onerror = t.onabort = () => rej(t.error); });
+  };
+  return {
+    put: (st, k, v) => tx(st, 'readwrite', s => s.put(v, k)), get: (st, k) => tx(st, 'readonly', s => s.get(k)),
+    del: (st, k) => tx(st, 'readwrite', s => s.delete(k)), clear: st => tx(st, 'readwrite', s => s.clear()),
+  };
+})();
+
+// ---------- technical test ----------
+const AGES = ['<40', '40-59', '60+'];
+const ageTxt = a => a === '40-59' ? '40–59' : a;
+const testLog = () => store.get('urek.test', []);
+function nextCode() {
+  let mx = 0;
+  for (const e of testLog()) { const m = /^V(\d+)$/.exec(e.code || ''); if (m) mx = Math.max(mx, +m[1]); }
+  return 'V' + String(mx + 1).padStart(2, '0');
+}
+function codeHint() {
+  const c = $('#tCode').value.trim().toUpperCase(), n = testLog().filter(e => e.code === c).length;
+  $('#tCodeHint').textContent = /^V\d{2,3}$/.test(c) ? (n ? `${c} already has ${n} measurement${n > 1 ? 's' : ''} in the log. A new one is added, not replaced.` : `${c} is a new volunteer.`) : 'Format: V01, V02, … (no names).';
+}
+function openTestSetup() {
+  TEST = null;
+  show('tset'); $('#tErr').innerHTML = '';
+  $('#tCode').value = TS.code || nextCode();
+  $('#tPhone').value = TS.phone || MODEL;
+  modelP.then(m => { if (!$('#tPhone').value && m) $('#tPhone').value = m; });
+  painters.forEach(p => p()); codeHint();
+}
+function startTest() {
+  const code = $('#tCode').value.trim().toUpperCase(), phone = $('#tPhone').value.trim().slice(0, 60);
+  const err = msg => { $('#tErr').innerHTML = `<p class="err">${esc(msg)}</p>`; };
+  if (!/^V\d{2,3}$/.test(code)) return err('Enter a volunteer code like V01 (letter V and a number, no names).');
+  if (!AGES.includes(TS.age)) return err('Choose an age group.');
+  if (!phone) return err('Enter the phone model.');
+  Object.assign(TS, { code, phone }); store.set('urek.testset', TS);
+  TEST = { code, age: TS.age, phone, grip: set.grip, cam: set.cam, dur: set.dur };
+  startMeasure();
+}
+const num = (v, d = 1) => Number.isFinite(v) ? Math.round(v * 10 ** d) / 10 ** d : null;
+async function logTest(raw, r) {
+  const id = 't' + Date.now(), m = r.metrics, mi = raw.meta || {}, a = mi.audio || {};
+  const e = {
+    id, ts: raw.created, code: TEST.code, age: TEST.age, grip: raw.mode, cam: raw.cam, phone: TEST.phone, dur: TEST.dur,
+    label: r.label, score: r.score, ppgOk: !!r.ppg.ok, pcgOk: !!r.quality.pcgOk, ppgSQI: num(r.quality.ppg, 2), pcgSQI: num(r.quality.pcg, 2),
+    hrPPG: num(m.hrPPG), hrPCG: num(m.hrPCG), delay: num(m.delayMed), s1s2: num(m.s1s2Med), def: m.deficitN || 0,
+    fps: num(mi.cameraFps), ec: a.echoCancellation ?? null, ns: a.noiseSuppression ?? null, agc: a.autoGainControl ?? null, app: APP_VER, rec: false,
+  };
+  const log = testLog(); log.push(e); store.set('urek.test', log);
+  const n = log.length;
+  try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (x) { }
+  try { await idb.put('recs', id, DSP.serialize(raw)); e.rec = true; } catch (x) { }
+  const l2 = testLog(), k = l2.findIndex(x => x.id === id);
+  if (k >= 0) { l2[k].rec = e.rec; store.set('urek.test', l2); }
+  const msg = $('#resLogMsg');
+  if (msg) msg.textContent = e.rec ? `saved to test log as #${n}` : `saved to test log as #${n}, but the recording file could not be stored: use “Save recording”`;
+}
+function openTestResults() { show('tres'); $('#tMsg').innerHTML = ''; renderTestResults(); }
+function renderTestResults() {
+  const log = testLog(), clean = e => e.label === 'good' || e.label === 'fair';
+  const pct = (k, n) => n ? Math.round(100 * k / n) : 0;
+  const all = log.length, ok = log.filter(clean).length, vols = new Set(log.map(e => e.code)).size;
+  const cnt = l => log.filter(e => e.label === l).length;
+  $('#tHero').innerHTML = all ? `<div class="hero"><div class="num">${pct(ok, all)}%</div><div class="txt">of measurements had both channels clean<br><span style="color:var(--soft)">${ok} of ${all} measurements · ${vols} volunteer${vols === 1 ? '' : 's'}</span></div></div>
+    <p class="hint" style="margin-top:12px">Quality: good ${cnt('good')} · fair ${cnt('fair')} · poor ${cnt('poor')}. Test log on this phone since ${esc(new Date(log[0].ts).toLocaleDateString('en-GB'))}.</p>`
+    : '<p>No test measurements yet. Start one from the test setup screen.</p>';
+  const row = (name, l) => { const k = l.filter(clean).length, p = pct(k, l.length); return `<tr><td>${esc(name)}</td><td class="num">${k} / ${l.length}</td><td class="num"><b>${l.length ? p + '%' : '—'}</b></td><td style="width:35%"><div class="bar"><i style="width:${p}%"></i></div></td></tr>`; };
+  const groups = [
+    ['All measurements', [['All', log]]],
+    ['By grip', [['A · Sitting', 'A'], ['B · Reclining', 'B']].map(([n, g]) => [n, log.filter(e => e.grip === g)])],
+    ['By age group', AGES.map(a => [ageTxt(a), log.filter(e => e.age === a)])],
+    ['By camera', [['Front + screen light', 'front'], ['Rear + flashlight', 'rear']].map(([n, c]) => [n, log.filter(e => e.cam === c)])],
+    ['By phone', [...new Set(log.map(e => e.phone || 'unknown'))].sort().map(p => [p, log.filter(e => (e.phone || 'unknown') === p)])],
+  ];
+  $('#tSum').innerHTML = `<tr><th>Group</th><th class="num">Clean / all</th><th class="num">Share</th><th></th></tr>` +
+    groups.map(([g, rows]) => `<tr class="grp"><td colspan="4">${g}</td></tr>` + rows.map(([n, l]) => row(n, l)).join('')).join('');
+  const q = { good: 'good', fair: 'fair', poor: 'poor' };
+  $('#tLog').innerHTML = `<tr><th>#</th><th>Code</th><th>Age</th><th>Grip</th><th>Camera</th><th>Phone</th><th>Quality</th><th class="num">Pulse cam</th><th class="num">Pulse sound</th><th class="num">S1→pulse</th><th class="num">S1–S2</th><th>Time</th><th></th></tr>` +
+    (log.length ? log.map((e, i) => {
+      const p = e.label === 'poor', v = (x, u) => p || x == null ? '—' : `${fmt(x)}${u}`;
+      return `<tr><td>${i + 1}</td><td><b>${esc(e.code)}</b></td><td>${esc(ageTxt(e.age))}</td><td>${esc(e.grip)}</td><td>${esc(e.cam)}</td><td>${esc(e.phone)}</td><td class="${p ? 'st-dev' : 'st-ok'}">${q[e.label] || esc(e.label)} ${e.score}</td>` +
+        `<td class="num">${v(e.hrPPG, '')}</td><td class="num">${v(e.hrPCG, '')}</td><td class="num">${v(e.delay, ' ms')}</td><td class="num">${v(e.s1s2, ' ms')}</td>` +
+        `<td>${esc(new Date(e.ts).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }))}</td>` +
+        `<td>${e.rec ? `<button class="lnk" data-open="${esc(e.id)}">Open</button>` : ''}<button class="lnk del" data-del="${esc(e.id)}" aria-label="Delete measurement ${i + 1}">Delete</button></td></tr>`;
+    }).join('') : '<tr><td colspan="13">No measurements yet.</td></tr>');
+}
+$('#tLog').addEventListener('click', async ev => {
+  const b = ev.target.closest('button'); if (!b) return;
+  if (b.dataset.open) {
+    try { const txt = await idb.get('recs', b.dataset.open); if (!txt) throw 0; TEST = null; openResult(DSP.deserialize(txt)); }
+    catch (x) { $('#tMsg').innerHTML = '<p class="err">This recording is not stored on this phone.</p>'; }
+  } else if (b.dataset.del) {
+    const log = testLog(), i = log.findIndex(e => e.id === b.dataset.del);
+    if (i < 0 || !confirm(`Delete measurement #${i + 1} (${log[i].code}) from the test log? This cannot be undone.`)) return;
+    log.splice(i, 1); store.set('urek.test', log);
+    try { await idb.del('recs', b.dataset.del); } catch (x) { }
+    renderTestResults();
+  }
+});
+const CSV_COLS = [['id', 'id'], ['date_time', 'ts'], ['volunteer', 'code'], ['age_group', 'age'], ['grip', 'grip'], ['camera', 'cam'], ['phone', 'phone'], ['duration_s', 'dur'],
+  ['quality', 'label'], ['score', 'score'], ['both_channels_clean', e => e.label === 'good' || e.label === 'fair' ? 1 : 0], ['pulse_channel_ok', e => e.ppgOk ? 1 : 0], ['sound_channel_ok', e => e.pcgOk ? 1 : 0],
+  ['pulse_quality', 'ppgSQI'], ['sound_quality', 'pcgSQI'], ['hr_camera_bpm', 'hrPPG'], ['hr_sound_bpm', 'hrPCG'], ['s1_to_pulse_ms', 'delay'], ['s1_s2_ms', 's1s2'], ['beats_without_pulse', 'def'],
+  ['camera_fps', 'fps'], ['mic_echo_cancellation', 'ec'], ['mic_noise_suppression', 'ns'], ['mic_auto_gain', 'agc'], ['app_version', 'app'], ['recording_stored', e => e.rec ? 1 : 0]];
+function testCsv() {
+  const cell = v => { if (v == null) return ''; const s = String(v); return /[",\n;]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  return [CSV_COLS.map(c => c[0]).join(','), ...testLog().map(e => CSV_COLS.map(([, k]) => cell(typeof k === 'function' ? k(e) : e[k])).join(','))].join('\r\n') + '\r\n';
+}
+const nowStamp = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`; };
+$('#bTCsv').onclick = () => download(new Blob(['﻿' + testCsv()], { type: 'text/csv' }), `ureknebz-test-${nowStamp()}.csv`);
+$('#bTAll').onclick = async () => {
+  const log = testLog(), parts = [];
+  let missing = 0;
+  for (const e of log) {
+    let txt = null;
+    try { txt = e.rec ? await idb.get('recs', e.id) : null; } catch (x) { }
+    if (txt) parts.push(JSON.stringify(e.id) + ':' + txt); else missing++;
+  }
+  const head = JSON.stringify({ app: 'UrekNebz', kind: 'test-export', appVersion: APP_VER, exported: new Date().toISOString(), log });
+  download(new Blob([head.slice(0, -1) + ',"recordings":{' + parts.join(',') + '}}'], { type: 'application/json' }), `ureknebz-test-all-${nowStamp()}.json`);
+  $('#tMsg').innerHTML = `<p class="hint">${log.length} log entries and ${parts.length} recordings exported${missing ? `; ${missing} recording(s) were not stored on this phone` : ''}.</p>`;
+};
+function askTestClear() {
+  $('#tClearBox').innerHTML = `<div class="card"><p>Delete the whole test log and all its recordings from this phone? Download them first. This cannot be undone.</p><div class="row2"><button class="btn main" id="bTYes">Yes, delete</button><button class="btn sec" id="bTNo">Cancel</button></div></div>`;
+  $('#bTYes').onclick = async () => { store.set('urek.test', []); try { await idb.clear('recs'); } catch (x) { } resetTestClear(); renderTestResults(); };
+  $('#bTNo').onclick = resetTestClear;
+}
+function resetTestClear() { $('#tClearBox').innerHTML = '<button class="btn ghost" id="bTClear">Clear test log</button>'; $('#bTClear').onclick = askTestClear; }
+$('#bTClear').onclick = askTestClear;
+$('#tCode').addEventListener('input', () => { TS.code = $('#tCode').value.trim().toUpperCase(); store.set('urek.testset', TS); codeHint(); });
+$('#tPhone').addEventListener('input', () => { TS.phone = $('#tPhone').value.trim(); store.set('urek.testset', TS); });
+$('#bTNext').onclick = () => { $('#tCode').value = TS.code = nextCode(); TS.age = ''; store.set('urek.testset', TS); painters.forEach(p => p()); codeHint(); };
+$('#bTest').onclick = openTestSetup;
+$('#bTGo').onclick = startTest;
+$('#bTRes').onclick = openTestResults;
+$('#bTBack').onclick = () => show('home');
+$('#bTResBack').onclick = openTestSetup;
 
 // ---------- history ----------
 function renderHist() {
@@ -1050,20 +1268,20 @@ function resetClear() { $('#clearBox').innerHTML = '<button class="btn ghost" id
 $('#bClear').onclick = askClear;
 
 // ---------- wiring ----------
-$('#bStart').onclick = () => startMeasure();
+$('#bStart').onclick = () => { TEST = null; startMeasure(); };
 $('#bStop').onclick = () => { if (S) S.abort = true; };
 $('#bAgain').onclick = () => startMeasure();
-$('#bHome').onclick = () => show('home');
+$('#bHome').onclick = () => { TEST = null; show('home'); };
 $('#bDiag').onclick = () => { show('diag'); $('#diagBody').hidden = true; $('#bDiagGo').textContent = 'Start diagnostics'; $('#diagErr').innerHTML = ''; };
 $('#bDiagGo').onclick = () => startDiag();
 $('#bDiagCopy').onclick = () => copyReport();
 $('#bDiagBack').onclick = () => show('home');
-$('#bDemo').onclick = () => openResult(DSP.simulate({ seed: (Math.random() * 1e9) | 0, hr: 64 + Math.round(Math.random() * 16) }));
+$('#bDemo').onclick = () => { TEST = null; openResult(DSP.simulate({ seed: (Math.random() * 1e9) | 0, hr: 64 + Math.round(Math.random() * 16) })); };
 $('#bOpen').onclick = () => $('#fileIn').click();
 $('#fileIn').onchange = async e => {
   const f = e.target.files && e.target.files[0]; e.target.value = '';
   if (!f) return;
-  try { openResult(DSP.deserialize(await f.text())); } catch (err) { homeErr('Could not read the file: it is not an ÜrəkNəbz recording.'); }
+  try { TEST = null; openResult(DSP.deserialize(await f.text())); } catch (err) { homeErr('Could not read the file: it is not an ÜrəkNəbz recording.'); }
 };
 })();
 </script>
