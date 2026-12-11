@@ -123,7 +123,7 @@ ol.steps{margin:0;padding-left:22px}ol.steps li{margin:0 0 8px;font-size:15px}
 </div>
 
 <div class="wrap">
-<header class="top"><div class="logo">Ürək<span>Nəbz</span></div><div class="ver">research prototype v0.3.2</div></header>
+<header class="top"><div class="logo">Ürək<span>Nəbz</span></div><div class="ver">research prototype v0.3.3</div></header>
 
 <section id="home" class="view on">
   <h1>Heart sounds + pulse wave</h1>
@@ -363,10 +363,17 @@ textarea.out{width:100%;height:160px;font:12px/1.4 ui-monospace,Consolas,monospa
 (() => {
 'use strict';
 const $ = s => document.querySelector(s);
-const APP_VER = '0.3.2';
+const APP_VER = '0.3.3';
 const views = ['home', 'rec', 'res', 'hist', 'diag', 'tset', 'tres', 'stage'];
 function show(id) { if (id !== 'diag' && D) stopDiag(); for (const v of views) $('#' + v).classList.toggle('on', v === id); if (id !== 'rec') window.scrollTo(0, 0); }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+function showFatal(msg) {
+  let el = document.getElementById('fatal');
+  if (!el) { el = document.createElement('div'); el.id = 'fatal'; el.setAttribute('role', 'alert'); el.style.cssText = 'position:fixed;left:8px;right:8px;bottom:8px;z-index:50;background:#FBE4E3;border:1px solid #E9B3B0;color:#7A1A1F;border-radius:12px;padding:10px 14px;font-size:14px'; el.onclick = () => el.remove(); document.body.appendChild(el); }
+  el.textContent = 'Something went wrong: ' + String(msg).slice(0, 200) + ' (v' + APP_VER + '). Take a screenshot for the developer. Tap to close.';
+}
+window.addEventListener('error', e => showFatal(e.message || e));
+window.addEventListener('unhandledrejection', e => showFatal((e.reason && (e.reason.message || e.reason.name)) || e.reason));
 const fmt = (v, d = 0) => Number.isFinite(v) ? v.toFixed(d) : '—';
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const store = {
@@ -440,10 +447,15 @@ registerProcessor('urek-rec',Rec);`;
 
 // shared by the measurement and the diagnostics screen, so both test the same setup
 const AUDIO_REQ = { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 };
-function getMedia(cam) {
-  return navigator.mediaDevices.getUserMedia({
+function getMedia(cam, ms = 10000) {
+  const p = navigator.mediaDevices.getUserMedia({
     audio: AUDIO_REQ,
     video: { facingMode: cam === 'front' ? 'user' : { ideal: 'environment' }, width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 30 } },
+  });
+  return new Promise((res, rej) => {
+    let late = false;
+    const tm = setTimeout(() => { late = true; const e = new Error('no answer from camera/microphone'); e.name = 'Timeout'; rej(e); }, ms);
+    p.then(st => { clearTimeout(tm); if (late) st.getTracks().forEach(t => t.stop()); else res(st); }, e => { clearTimeout(tm); if (!late) rej(e); });
   });
 }
 async function torchOn(vt) {
@@ -482,6 +494,7 @@ function errText(e) {
   if (n === 'NotAllowedError' || n === 'SecurityError') return 'Camera or microphone permission was denied. Allow both in the browser’s site settings, then try again.';
   if (n === 'NotFoundError' || n === 'OverconstrainedError') return 'No suitable camera or microphone found. Try the other camera.';
   if (n === 'NotReadableError') return 'The camera or microphone is in use by another app. Close other apps.';
+  if (n === 'Timeout') return 'The camera or microphone did not respond within 10 seconds. Close other tabs with this page and other apps that use the camera (video calls, camera app), then reload the page and try again.';
   return 'Error: ' + ((e && e.message) || e);
 }
 function homeErr(msg) { const t = !!TEST; show(t ? 'tset' : 'home'); $(t ? '#tErr' : '#homeErr').innerHTML = msg ? `<p class="err">${esc(msg)}</p>` : ''; }
@@ -670,9 +683,14 @@ async function stopDiag() {
   $('#dVid').srcObject = null;
 }
 async function startDiag() {
+  try { await startDiagInner(); }
+  catch (e) { await stopDiag(); $('#diagErr').innerHTML = `<p class="err">${esc(errText(e))}</p>`; $('#diagBody').hidden = true; $('#bDiagGo').textContent = 'Start diagnostics'; }
+}
+async function startDiagInner() {
   await stopDiag();
-  $('#diagErr').innerHTML = ''; $('#dCopyMsg').innerHTML = '';
-  const fail = msg => { $('#diagErr').innerHTML = `<p class="err">${esc(msg)}</p>`; $('#diagBody').hidden = true; };
+  $('#bDiagGo').textContent = 'Starting…';
+  $('#diagErr').innerHTML = '<p class="hint">Starting: waiting for camera and microphone permission…</p>'; $('#dCopyMsg').innerHTML = '';
+  const fail = msg => { $('#diagErr').innerHTML = `<p class="err">${esc(msg)}</p>`; $('#diagBody').hidden = true; $('#bDiagGo').textContent = 'Start diagnostics'; };
   if (!window.isSecureContext) return fail('Open this page over HTTPS to use the camera and microphone.');
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return fail('This browser does not support camera and microphone access. Use Chrome (Android).');
   const AC = window.AudioContext || window.webkitAudioContext, ac = new AC();
@@ -681,7 +699,7 @@ async function startDiag() {
   let stream;
   try { stream = await getMedia(set.cam); } catch (e) { await stopDiag(); return fail(errText(e)); }
   if (D !== d) { stream.getTracks().forEach(t => t.stop()); return; }
-  d.stream = stream;
+  d.stream = stream; $('#diagErr').innerHTML = '';
   try { d.wake = await navigator.wakeLock?.request('screen'); } catch (e) { }
   const vt = stream.getVideoTracks()[0];
   d.torch = set.cam === 'rear' ? await torchOn(vt) : false;
