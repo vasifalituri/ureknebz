@@ -1,0 +1,17 @@
+{
+  "source": "diagnostics report v0.6.1, 2026-12-11T14:40Z, Redmi 23090RA98G front camera, phone on the table",
+  "capabilities": { "exposureMode": "continuous, manual", "exposureTime": "1-2000 (0.1 ms)", "iso": "50-800", "whiteBalanceMode": "continuous, manual", "colorTemperature": "2850-7000", "focusMode": "manual", "exposureTimeNow": 400.06, "isoNow": 100 },
+  "lockResult": { "exposureMode": "none (manual)", "exposureTime": 400.06, "iso": 100, "whiteBalanceMode": "continuous (WB lock did not take)" },
+  "stepTest": {
+    "automatic": "green channel 150.5 -> 123.8 two frames after the step, back to ~143 by +600 ms (camera takes back ~70% of the step); red channel ends above its starting level",
+    "locked": "green 87.2 -> 68.1 -> settles at ~70 within 1-2 frames (~130-180 ms); small 1-frame dip, no slow recovery"
+  },
+  "colorTest": {
+    "green_automatic": { "beats": 15, "hr": 68.2, "first": [130, 0.90], "second": [220, 1.0], "ratio": 1.11, "note": "~100 ms ripple (10 Hz screen-flicker alias) on the falling part" },
+    "red_automatic": "no clear pulse wave",
+    "green_locked": { "beats": 16, "hr": 68.0, "first": [90, 1.0], "second": [220, 0.77], "ratio": 0.77, "note": "same ~100 ms ripple; the 'notch' at 180 ms is part of it" },
+    "red_locked": { "beats": 13, "hr": 71.1, "first": [70, 1.0], "second": null, "note": "smooth wave, no ripple; dicrotic shoulder (slope flattens, no true minimum) at ~240-290 ms after the steepest upstroke" }
+  },
+  "red_locked_wave": [0.082,0.08,0.073,0.06,0.042,0.024,0.009,0,0,0.01,0.028,0.052,0.08,0.11,0.142,0.181,0.23,0.292,0.37,0.461,0.561,0.664,0.76,0.845,0.912,0.961,0.989,1,0.995,0.978,0.952,0.92,0.882,0.841,0.798,0.756,0.715,0.677,0.643,0.612,0.584,0.561,0.541,0.524,0.509,0.498,0.488,0.48,0.472,0.461,0.447,0.428,0.403,0.373,0.339,0.305,0.273,0.248,0.229,0.217,0.21,0.205,0.201,0.196,0.19,0.184,0.18,0.177,0.175,0.174,0.172,0.166,0.158,0.148,0.136,0.125,0.118,0.116,0.119,0.127,0.137,0.148,0.157,0.162,0.165,0.168,0.17,0.173,0.178,0.182,0.184,0.182,0.176,0.166,0.156,0.147,0.143,0.145,0.154,0.169,0.189],
+  "waveAxis": "tau from -200 ms, step 10 ms, 0 = steepest upstroke"
+}
