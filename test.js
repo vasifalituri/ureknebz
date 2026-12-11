@@ -46,5 +46,38 @@ check('audio offset', { audioOffset: 120, seed: 11 }, 1);
   const r = D.analyze(sim);
   ok(r.label === 'good' && near(r.metrics.delayMed, ref.metrics.delayMed, 10), '48 kHz input decimated, timing kept');
 }
+{ // weak pulse wave, clear heart sounds: each pulse is found after its own S1 (sound-anchored fallback)
+  for (const [name, opt] of [['weak pulse', { ppgNoise: 1.5, seed: 23, pvcAt: null }], ['weak pulse + extra beat', { ppgNoise: 1.5, seed: 24 }]]) {
+    const r = D.analyze(D.simulate(opt)), m = r.metrics;
+    ok(r.anchor === 'sound' && r.label === 'fair', `${name}: sound-anchored, quality fair (got ${r.anchor || 'pulse'}, ${r.label})`);
+    ok(near(m.hrPPG, 72, 3) && near(m.hrPCG, 72, 3), `${name}: HR ${m.hrPPG.toFixed(1)} / ${m.hrPCG.toFixed(1)} ~ 72`);
+    ok(near(m.s1s2Med, 330, 15), `${name}: S1-S2 ${m.s1s2Med.toFixed(0)} ~ 330`);
+    ok(near(m.delayMed, 320, 40), `${name}: S1->pulse ${m.delayMed.toFixed(0)} ~ 320`);
+    ok(!Number.isFinite(m.deficitN), `${name}: beats without pulse not assessed`);
+  }
+  const raw = D.simulate({ ppgNoise: 1.5, seed: 23, pvcAt: null });
+  for (let i = 0; i < raw.pcg.data.length; i++) raw.pcg.data[i] = Math.random() - 0.5;
+  const r = D.analyze(raw);
+  ok(r.label === 'poor' && !r.anchor, 'weak pulse + noise-only microphone rejected');
+}
+{ // real recordings from phones (test-data/real/*.json): regression on what was measured
+  const fs = require('fs'), path = require('path'), dir = path.join(__dirname, 'test-data', 'real');
+  const REAL = {
+    // founder's phone (23090RA98G), front camera + screen light, grip A, 2026-12-11. Clear S1/S2, weak pulse wave
+    // (camera-only beat detection found 28 "beats" with 24% spread). Founder confirmed the rate against the wrist pulse.
+    'ureknebz-20261211-1011.json': r => {
+      const m = r.metrics;
+      ok(r.label === 'fair' && r.anchor === 'sound', `real 2026-12-11 10:11: fair, sound-anchored (got ${r.label}, ${r.anchor || 'pulse'})`);
+      ok(near(m.hrPCG, 83.5, 3) && near(m.hrPPG, m.hrPCG, 3), `real 2026-12-11 10:11: HR sound ${m.hrPCG.toFixed(1)} / camera ${m.hrPPG.toFixed(1)}`);
+      ok(near(m.s1s2Med, 288, 15), `real 2026-12-11 10:11: S1-S2 ${m.s1s2Med.toFixed(0)} ~ 288`);
+      ok(near(m.delayMed, 155, 25) && m.delayIQR < 50, `real 2026-12-11 10:11: S1->pulse ${m.delayMed.toFixed(0)} ~ 155, spread ${m.delayIQR.toFixed(0)} ms`);
+    },
+  };
+  for (const [file, check] of Object.entries(REAL)) {
+    const p = path.join(dir, file);
+    if (!fs.existsSync(p)) { console.log(`skip  real recording ${file} (not on this computer)`); continue; }
+    check(D.analyze(D.deserialize(fs.readFileSync(p, 'utf8'))));
+  }
+}
 console.log(fails ? `\n${fails} test(s) FAILED` : '\nall tests passed');
 process.exit(fails ? 1 : 0);

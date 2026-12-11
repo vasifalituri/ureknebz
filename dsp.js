@@ -249,6 +249,97 @@ const DSP = (() => {
     return { s1, hr: med > 300 && med < 2000 ? 60000 / med : NaN, sys: Math.min(even, odd) };
   }
 
+  // ---------- sound-anchored pairing (fallback for a weak pulse wave) ----------
+  // Found on a real recording (front camera + screen light): heart sounds were clear but the pulse
+  // wave was so weak that beat detection on the camera alone picked up noise as extra beats.
+  // Here every pulse wave is searched for after its own S1 instead.
+  function ppgChannel(ppg, name) {
+    const t = ppg.t, v = ppg[name];
+    if (!t || !v || v.length !== t.length || t.length < 60) return null;
+    const fs = 100, t0 = t[0], u = resampleT(t, v, fs, t0, t[t.length - 1]);
+    // more blood, less light: invert; the direction is checked later on the averaged wave
+    const yT = filtfilt(u, band(0.6, 8, fs, 2), fs * 2).map(x => -x);
+    const dT = new Float64Array(yT.length);
+    for (let i = 1; i < yT.length - 1; i++) dT[i] = yT[i + 1] - yT[i - 1];
+    return { name, fs, t0, y: yT, d: dT, mean: mean(v) };
+  }
+  // S1 and S2 from the sound alone: the short interval (systole) follows S1, the long one (diastole) follows S2
+  function soundBeats(P) {
+    const { env, envFs, envT0 } = P, dt = 1000 / envFs, m = median(env), sp = Math.max(0.02, pct(env, 0.75) - m);
+    const pk = findPeaks(env, Math.round(150 / dt), m + 4 * sp);
+    if (pk.length < 12) return null;
+    const ts = pk.map(i => envT0 + parab(env, i) * dt), amp = pk.map(i => env[i]), iv = [];
+    for (let i = 1; i < ts.length; i++) iv.push(ts[i] - ts[i - 1]);
+    // two interval groups: split at the largest gap between sorted intervals
+    const so = iv.slice().sort((a, b) => a - b);
+    let cut = -1, gap = 0;
+    for (let i = Math.floor(so.length * 0.2); i < Math.ceil(so.length * 0.8) && i < so.length - 1; i++) if (so[i + 1] - so[i] > gap) { gap = so[i + 1] - so[i]; cut = i; }
+    if (cut < 0) return null;
+    const thr = (so[cut] + so[cut + 1]) / 2, short = median(iv.filter(v => v <= thr)), long = median(iv.filter(v => v > thr));
+    if (!(short >= 200 && short <= 450 && long / short >= 1.15)) return null;
+    const beats = [];
+    for (let i = 0; i < ts.length - 1; i++) {
+      const d = ts[i + 1] - ts[i];
+      if (d <= thr && d >= 0.7 * short && d <= 1.3 * short) beats.push({ s1: ts[i], s1a: amp[i], s2: ts[i + 1], s2a: amp[i + 1] });
+    }
+    const s1iv = [];
+    for (let i = 1; i < beats.length; i++) s1iv.push(beats[i].s1 - beats[i - 1].s1);
+    const T = median(s1iv);
+    if (!(beats.length >= 8 && T > 300 && T < 2000)) return null;
+    const regular = s1iv.filter(v => v > 0.7 * T && v < 1.3 * T).length / s1iv.length;
+    if (regular < 0.7) return null;
+    return { beats, T, short, long, s1iv };
+  }
+  function soundAnchored(ppg, C) {
+    const SB = soundBeats(C);
+    if (!SB || !ppg) return null;
+    const { beats, T } = SB, pre = 100, post = Math.min(700, 0.9 * T);
+    let best = null;
+    for (const name of ['r', 'g']) {
+      const ch = ppgChannel(ppg, name);
+      if (!ch) continue;
+      const L = Math.round((pre + post) / 10), segs = [];
+      for (const b of beats) {
+        const i0 = Math.round((b.s1 - pre - ch.t0) / 10);
+        if (i0 >= 0 && i0 + L <= ch.y.length) segs.push({ b, seg: ch.y.slice(i0, i0 + L), i0 });
+      }
+      if (segs.length < 8) continue;
+      const tpl = new Float64Array(L);
+      for (const s of segs) for (let j = 0; j < L; j++) tpl[j] += s.seg[j] / segs.length;
+      for (const s of segs) s.c = corr(s.seg, tpl);
+      const mc = median(segs.map(s => s.c));
+      if (!best || mc > best.mc) best = { ch, segs, tpl, mc, L };
+    }
+    if (!best) return null;
+    const { ch, segs, tpl, mc } = best;
+    // direction: more blood, less light (already inverted), so the pulse is a peak of the averaged wave.
+    // mean delay: steepest upstroke in the 250 ms before the template's highest point (peak 100-650 ms after S1)
+    let pj = -1;
+    for (let j = 0; j < tpl.length; j++) { const tau = j * 10 - pre; if (tau >= 100 && tau <= 650 && (pj < 0 || tpl[j] > tpl[pj])) pj = j; }
+    let bj = -1;
+    for (let j = Math.max(1, pj - 25); j < pj && pj > 0; j++) if (bj < 0 || tpl[j + 1] - tpl[j - 1] > tpl[bj + 1] - tpl[bj - 1]) bj = j;
+    if (bj < 0) return null;
+    const tau = bj * 10 - pre, pairs = [];
+    // this beat's pulse arrival: shift the template's upstroke (tau-150 .. tau+250 ms) over the beat,
+    // +-80 ms, and take the best match. With a weak, slow upstroke this is steadier than the steepest point.
+    const w0 = Math.max(0, bj - 15), w1 = Math.min(tpl.length - 1, bj + 25), W = tpl.slice(w0, w1 + 1);
+    for (const s of segs) {
+      const xc = [];
+      for (let sh = -8; sh <= 8; sh++) {
+        const a = s.i0 + w0 + sh;
+        xc.push(a < 0 || a + W.length > ch.y.length ? -2 : corr(ch.y.slice(a, a + W.length), W));
+      }
+      let k = 0;
+      for (let i = 1; i < xc.length; i++) if (xc[i] > xc[k]) k = i;
+      if (xc[k] <= -2) continue;
+      const shift = (parab(xc, k) - 8) * 10;
+      pairs.push({ s1: s.b.s1, s1a: s.b.s1a, s2: s.b.s2, s2a: s.b.s2a, ft: s.b.s1 + tau + shift, pk: NaN, c: s.c, valid: s.c >= 0.5 && xc[k] >= 0.5 });
+    }
+    const good = pairs.filter(p => p.valid), share = pairs.length ? good.length / pairs.length : 0;
+    const ok = good.length >= 8 && share >= 0.6 && mc >= 0.5;
+    return { ok, SB, ch, pairs, good, share, mc, tau, T };
+  }
+
   function processAcc(acc, feet) {
     if (!acc || !acc.t || acc.t.length < 120) return null;
     const fs = 50, t0 = acc.t[0], t1 = acc.t[acc.t.length - 1];
@@ -344,15 +435,47 @@ const DSP = (() => {
     if (C && !pcgOk) {
       const f = pcgOnly(C);
       if (f) { out.pcgOnly = f; if (!P.ok) out.metrics.hrPCG = f.hr; }
+      // clear heart sounds but a weak pulse wave: look for each pulse after its own S1
+      const A = soundAnchored(raw.ppg, C);
+      if (A && A.ok) {
+        const { SB, ch, pairs, good, share, T } = A, m = out.metrics;
+        const d = good.map(p => p.ft - p.s1), s = good.map(p => p.s2 - p.s1);
+        const fiv = [];
+        for (let i = 1; i < pairs.length; i++) {
+          const a = pairs[i - 1], b = pairs[i], ds = b.s1 - a.s1;
+          if (a.valid && b.valid && ds > 0.7 * T && ds < 1.3 * T) fiv.push(b.ft - a.ft);
+        }
+        const rrN = SB.s1iv.filter(v => v > 0.6 * T && v < 1.6 * T);
+        Object.assign(m, {
+          hrPPG: fiv.length > 2 ? 60000 / median(fiv) : NaN, hrPCG: 60000 / T,
+          delayMed: median(d), delayIQR: pct(d, 0.75) - pct(d, 0.25), s1s2Med: median(s), systFrac: median(s) / T,
+          deficitN: NaN, rrCV: rrN.length > 2 ? std(rrN) / mean(rrN) : NaN,
+        });
+        const feet = good.map(p => p.ft);
+        out.anchor = 'sound';
+        out.ppg = { ok: true, fs: ch.fs, t0: ch.t0, y: ch.y, beats: good.map(p => ({ ft: p.ft, pk: p.pk, c: p.c })), sqi: share, channel: ch.name, snr: P.snr, mean: ch.mean, medRR: T, hr: m.hrPPG, rrCV: m.rrCV, anchored: true };
+        out.pairs = pairs; out.deficits = [];
+        const e1 = ensemble(C.env, C.envT0, C.envFs, feet, -800, 400), e2 = ensemble(ch.y, ch.t0, ch.fs, feet, -800, 400);
+        if (e1) {
+          out.ens = { tauMin: -800, step: e1.step, pcg: e1.y, n: e1.n, ppg: e2 ? e2.y : null, ppgStep: 10 };
+          out.timing = { ta: -m.delayMed, tb: -m.delayMed + m.s1s2Med, gap: m.s1s2Med };
+        }
+        const expected = Math.max(1, (C.x.length / C.fs * 1000) / T);
+        pcgSQI = Math.min(1, SB.beats.length / expected);
+        pcgOk = true;
+      }
     }
-    out.acc = processAcc(raw.acc, P.ok ? P.beats.map(b => b.ft) : null);
+    const PP = out.ppg;
+    out.acc = processAcc(raw.acc, PP.ok ? PP.beats.map(b => b.ft) : null);
 
     // quality verdict
-    const ppgSQI = P.ok ? P.sqi : 0;
-    out.quality = { ppg: ppgSQI, pcg: pcgSQI, pcgOk, ensSNR: out.ensSNR || 0 };
+    const ppgSQI = PP.ok ? PP.sqi : 0;
+    out.quality = { ppg: ppgSQI, pcg: pcgSQI, pcgOk, ensSNR: out.ensSNR || 0, anchor: out.anchor || 'pulse' };
     out.score = Math.round(100 * (0.5 * ppgSQI + 0.5 * (pcgOk ? pcgSQI : 0)));
-    out.label = P.ok && ppgSQI >= 0.75 && pcgOk && pcgSQI >= 0.75 ? 'good' : P.ok && pcgOk ? 'fair' : 'poor';
-    if (!P.ok) out.tips.push('ppg_none');
+    // sound-anchored results are never better than "fair": the pulse wave itself was weak
+    out.label = out.anchor === 'sound' ? 'fair' : P.ok && ppgSQI >= 0.75 && pcgOk && pcgSQI >= 0.75 ? 'good' : P.ok && pcgOk ? 'fair' : 'poor';
+    if (out.anchor === 'sound') out.tips.push('ppg_weak_anchored');
+    else if (!P.ok) out.tips.push('ppg_none');
     else if (ppgSQI < 0.6) out.tips.push('ppg_unstable');
     if (!C) out.tips.push('pcg_none');
     else if (!pcgOk) out.tips.push('pcg_weak');

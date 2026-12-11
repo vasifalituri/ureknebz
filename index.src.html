@@ -123,7 +123,7 @@ ol.steps{margin:0;padding-left:22px}ol.steps li{margin:0 0 8px;font-size:15px}
 </div>
 
 <div class="wrap">
-<header class="top"><div class="logo">Ürək<span>Nəbz</span></div><div class="ver">research prototype v0.3.3</div></header>
+<header class="top"><div class="logo">Ürək<span>Nəbz</span></div><div class="ver">research prototype v0.4</div></header>
 
 <section id="home" class="view on">
   <h1>Heart sounds + pulse wave</h1>
@@ -363,7 +363,7 @@ textarea.out{width:100%;height:160px;font:12px/1.4 ui-monospace,Consolas,monospa
 (() => {
 'use strict';
 const $ = s => document.querySelector(s);
-const APP_VER = '0.3.3';
+const APP_VER = '0.4';
 const views = ['home', 'rec', 'res', 'hist', 'diag', 'tset', 'tres', 'stage'];
 function show(id) { if (id !== 'diag' && D) stopDiag(); for (const v of views) $('#' + v).classList.toggle('on', v === id); if (id !== 'rec') window.scrollTo(0, 0); }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -1136,6 +1136,7 @@ function tile(k, v, unit, note, cls = '') { return `<div class="tile ${cls}"><di
 const TIPS = {
   ppg_none: 'No pulse wave found. Cover the camera fully with your fingertip without pressing, and keep your hand still. With the rear camera the flashlight must be on.',
   ppg_unstable: 'The pulse signal is unstable. Rest your finger more lightly and stay still.',
+  ppg_weak_anchored: 'The pulse wave was weak, so each pulse was found by following its own heart sound (S1). For a stronger pulse wave: cover the camera completely, rest the finger lightly, keep the hand warm and still, and set screen brightness to maximum. “Beats without pulse” cannot be checked in this mode.',
   pcg_none: 'No audio was recorded. Check the microphone permission.',
   pcg_weak: 'Heart sounds are not clear. Keep the microphone in full contact with bare skin, try a slightly different spot (below the left nipple or the left edge of the sternum), and keep the room quiet.',
 };
@@ -1166,7 +1167,8 @@ function openResult(raw) {
     tile('Heartbeat (sound)', fmt(m.hrPCG), 'bpm', R.quality.pcgOk ? 'from S1' : (R.pcgOnly ? 'sound-only analysis' : 'sounds unclear'), 'red'),
     tile('S1 → pulse', fmt(m.delayMed), 'ms', Number.isFinite(m.delayIQR) ? `relative, spread ±${fmt(m.delayIQR / 2)} ms` : 'relative measure'),
     tile('Systole (S1–S2)', fmt(m.s1s2Med), 'ms', sf),
-    tile('Beats without pulse', String(m.deficitN || 0), '', m.deficitN ? 'heard, but no pulse at the finger' : 'none detected', m.deficitN ? 'orange' : ''),
+    Number.isFinite(m.deficitN) ? tile('Beats without pulse', String(m.deficitN), '', m.deficitN ? 'heard, but no pulse at the finger' : 'none detected', m.deficitN ? 'orange' : '')
+      : tile('Beats without pulse', '—', '', 'not checked: pulse found via heart sounds'),
     tile('Rhythm variability', fmt(m.rrCV * 100, 1), '%', 'variation of beat-to-beat intervals'),
   ].join('');
   const dur = Math.max(R.durS || 0, raw.ppg && raw.ppg.t && raw.ppg.t.length ? raw.ppg.t[raw.ppg.t.length - 1] / 1000 : 0);
@@ -1251,7 +1253,7 @@ function reportCanvas() {
   const qcol = { good: C.acc, fair: '#A86A12', poor: C.red }[R.label];
   c.fillStyle = qcol; c.font = `700 30px ${F}`; c.fillText({ good: 'Signal quality: good', fair: 'Signal quality: fair', poor: 'Weak signal' }[R.label] + ` (${R.score}/100)`, 60, y + 20);
   y += 60;
-  const items = R.label === 'poor' ? [] : [['Pulse (camera)', fmt(m.hrPPG) + ' bpm'], ['Heartbeat (sound)', fmt(m.hrPCG) + ' bpm'], ['S1 → pulse (relative)', fmt(m.delayMed) + ' ms'], ['Systole (S1–S2)', fmt(m.s1s2Med) + ' ms'], ['Beats without pulse', String(m.deficitN || 0)], ['Rhythm variability', fmt(m.rrCV * 100, 1) + ' %']];
+  const items = R.label === 'poor' ? [] : [['Pulse (camera)', fmt(m.hrPPG) + ' bpm'], ['Heartbeat (sound)', fmt(m.hrPCG) + ' bpm'], ['S1 → pulse (relative)', fmt(m.delayMed) + ' ms'], ['Systole (S1–S2)', fmt(m.s1s2Med) + ' ms'], ['Beats without pulse', Number.isFinite(m.deficitN) ? String(m.deficitN) : '—'], ['Rhythm variability', fmt(m.rrCV * 100, 1) + ' %']];
   items.forEach(([k, v], i) => {
     const cx = 60 + (i % 3) * 330, cy = y + Math.floor(i / 3) * 130;
     c.fillStyle = '#FFFFFF'; c.fillRect(cx, cy, 310, 112); c.strokeStyle = '#DDD9CF'; c.strokeRect(cx + .5, cy + .5, 309, 111);
@@ -1335,7 +1337,7 @@ async function logTest(raw, r) {
   const e = {
     id, ts: raw.created, code: TEST.code, age: TEST.age, grip: raw.mode, cam: raw.cam, phone: TEST.phone, dur: TEST.dur,
     label: r.label, score: r.score, ppgOk: !!r.ppg.ok, pcgOk: !!r.quality.pcgOk, ppgSQI: num(r.quality.ppg, 2), pcgSQI: num(r.quality.pcg, 2),
-    hrPPG: num(m.hrPPG), hrPCG: num(m.hrPCG), delay: num(m.delayMed), s1s2: num(m.s1s2Med), def: m.deficitN || 0,
+    hrPPG: num(m.hrPPG), hrPCG: num(m.hrPCG), delay: num(m.delayMed), s1s2: num(m.s1s2Med), def: Number.isFinite(m.deficitN) ? m.deficitN : null, method: r.anchor === 'sound' ? 'sound-anchored' : 'pulse',
     fps: num(mi.cameraFps), ec: a.echoCancellation ?? null, ns: a.noiseSuppression ?? null, agc: a.autoGainControl ?? null, app: APP_VER, rec: false,
   };
   const log = testLog(); log.push(e); store.set('urek.test', log);
@@ -1391,7 +1393,7 @@ $('#tLog').addEventListener('click', async ev => {
 });
 const CSV_COLS = [['id', 'id'], ['date_time', 'ts'], ['volunteer', 'code'], ['age_group', 'age'], ['grip', 'grip'], ['camera', 'cam'], ['phone', 'phone'], ['duration_s', 'dur'],
   ['quality', 'label'], ['score', 'score'], ['both_channels_clean', e => e.label === 'good' || e.label === 'fair' ? 1 : 0], ['pulse_channel_ok', e => e.ppgOk ? 1 : 0], ['sound_channel_ok', e => e.pcgOk ? 1 : 0],
-  ['pulse_quality', 'ppgSQI'], ['sound_quality', 'pcgSQI'], ['hr_camera_bpm', 'hrPPG'], ['hr_sound_bpm', 'hrPCG'], ['s1_to_pulse_ms', 'delay'], ['s1_s2_ms', 's1s2'], ['beats_without_pulse', 'def'],
+  ['pulse_quality', 'ppgSQI'], ['sound_quality', 'pcgSQI'], ['hr_camera_bpm', 'hrPPG'], ['hr_sound_bpm', 'hrPCG'], ['s1_to_pulse_ms', 'delay'], ['s1_s2_ms', 's1s2'], ['beats_without_pulse', 'def'], ['pairing_method', 'method'],
   ['camera_fps', 'fps'], ['mic_echo_cancellation', 'ec'], ['mic_noise_suppression', 'ns'], ['mic_auto_gain', 'agc'], ['app_version', 'app'], ['recording_stored', e => e.rec ? 1 : 0]];
 function testCsv() {
   const cell = v => { if (v == null) return ''; const s = String(v); return /[",\n;]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
@@ -1511,7 +1513,7 @@ function renderHist() {
   const h = store.get('urek.hist', []);
   const tb = $('#histTbl');
   tb.innerHTML = `<tr><th>Date</th><th>Grip</th><th>Quality</th><th>Pulse</th><th>S1→pulse</th><th>S1–S2</th><th>No pulse</th></tr>` + (h.length ? h.slice().reverse().map(x =>
-    `<tr><td>${esc(new Date(x.ts).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }))}</td><td>${esc(x.grip)} · ${x.cam === 'front' ? 'front' : 'rear'}</td><td>${x.label === 'good' ? 'good' : 'fair'}</td><td class="num">${fmt(x.hrPPG)}</td><td class="num">${fmt(x.delay)} ms</td><td class="num">${fmt(x.s1s2)} ms</td><td class="num">${x.def || 0}</td></tr>`).join('')
+    `<tr><td>${esc(new Date(x.ts).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }))}</td><td>${esc(x.grip)} · ${x.cam === 'front' ? 'front' : 'rear'}</td><td>${x.label === 'good' ? 'good' : 'fair'}</td><td class="num">${fmt(x.hrPPG)}</td><td class="num">${fmt(x.delay)} ms</td><td class="num">${fmt(x.s1s2)} ms</td><td class="num">${Number.isFinite(x.def) ? x.def : '—'}</td></tr>`).join('')
     : `<tr><td colspan="7">No measurements yet. Every real measurement with quality better than “poor” will appear here.</td></tr>`);
   const d = prepCanvas($('#histCv'), 180), c = d.c, W = d.w, H = d.h;
   c.fillStyle = '#FFFFFF'; c.fillRect(0, 0, W, H);
