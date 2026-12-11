@@ -172,6 +172,26 @@ check('audio offset', { audioOffset: 120, seed: 11 }, 1);
   const flat = D.simulate({ seed: 73 }).ppg; flat.r = flat.r.map(() => 200 + Math.random()); flat.g = flat.g.map(() => 30 + Math.random());
   ok(!D.ppgWave(flat).ok, 'finger only: no wave from a flat camera signal');
 }
+{ // camera diagnostics helpers (not used in the metrics or the assessment)
+  // step response: level 100 -> 70 at 3 s, with an auto-exposure overshoot of 20% of the step decaying, and a pulse ripple
+  const t = [], v = [], ts = 3000;
+  for (let k = 0; k * 40 < 6000; k++) {
+    const tt = k * 40; t.push(tt);
+    let x = tt < ts ? 100 : 70 - 6 * Math.exp(-(tt - ts) / 300) * ((tt - ts) / 300) * 2.718;
+    v.push(x + 0.3 * Math.sin(2 * Math.PI * tt / 850));
+  }
+  const s = D.stepResponse(t, v, ts);
+  ok(s.ok && near(s.step, -30, 1.5), `step response: step ${s.step && s.step.toFixed(1)} (expected -30)`);
+  ok(near(s.overshoot.pct, 20, 4) && near(s.overshoot.t, 300, 60), `step response: overshoot ${s.overshoot.pct.toFixed(0)}% at ${s.overshoot.t} ms (expected 20% at ~300 ms)`);
+  ok(s.t50 <= 80, `step response: half of the step reached by ${s.t50} ms`);
+  const flat = D.stepResponse(t, t.map(x => 100 + 0.3 * Math.sin(x / 100)), ts);
+  ok(!flat.ok, 'step response: no step, no result');
+  // wave features on the simulated pulse (notch present) and without notch
+  const f = D.waveFeatures(D.ppgWave(D.simulate({ seed: 74 }).ppg));
+  ok(f && f.first && f.notch && f.second && f.ratio > 0 && f.ratio < 1, `wave features: first hump ${f && f.first && f.first.t} ms, notch ${f && f.notch && f.notch.t} ms, ratio ${f && f.ratio.toFixed(2)}`);
+  const g = D.waveFeatures(D.ppgWave(D.simulate({ seed: 75, notch: false }).ppg));
+  ok(g && g.first && !g.notch && !Number.isFinite(g.ratio), 'wave features: no notch, no second hump');
+}
 { // real recordings from phones (test-data/real/*.json): regression on what was measured
   const fs = require('fs'), path = require('path'), dir = path.join(__dirname, 'test-data', 'real');
   const REAL = {

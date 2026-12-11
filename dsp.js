@@ -710,6 +710,51 @@ const DSP = (() => {
   }
   function waveCorr(a, b) { const n = Math.min(a.length, b.length); return n > 10 ? corr(a.slice(0, n), b.slice(0, n)) : NaN; }
 
+  // ---------- camera diagnostics (not used in metrics or the assessment) ----------
+  // shape features of an averaged pulse wave from ppgWave(): first hump, second hump, notch between them
+  function waveFeatures(w) {
+    if (!w || !w.ok) return null;
+    const y = w.y, at = i => w.tauMin + i * w.step, idx = tau => Math.round((tau - w.tauMin) / w.step);
+    let foot = Infinity; for (let i = 0; i <= idx(0); i++) foot = Math.min(foot, y[i]);
+    const h = i => y[i] - foot;
+    const isMax = i => y[i] >= y[i - 1] && y[i] >= y[i + 1] && (y[i] > y[i - 1] || y[i] > y[i + 1]);
+    let p1 = -1;
+    for (let i = idx(0) + 1; i < Math.min(y.length - 1, idx(450)); i++) if (h(i) > 0.3 && isMax(i)) { p1 = i; break; }
+    if (p1 < 0) return { first: null, second: null, notch: null, ratio: NaN };
+    let m = -1, p2 = -1;
+    // the second hump must come before the next beat starts to rise
+    const lim = Math.min(750, Number.isFinite(w.hr) ? 0.7 * 60000 / w.hr : 750);
+    for (let i = p1 + 1; i < Math.min(y.length - 1, idx(lim)); i++) {
+      if (m < 0 && y[i] <= y[i - 1] && y[i] < y[i + 1]) m = i;
+      else if (m >= 0 && isMax(i)) { p2 = i; break; }
+    }
+    const notch = m >= 0 && p2 >= 0 && y[p2] - y[m] >= 0.02 ? { t: at(m), depth: y[p2] - y[m] } : null;
+    const second = p2 >= 0 && notch ? { t: at(p2), h: h(p2) } : null;
+    return { first: { t: at(p1), h: h(p1) }, second, notch, ratio: second ? second.h / h(p1) : NaN };
+  }
+  // response of the camera signal to a sudden change of the screen light at time ts (ms):
+  // x = 0 before, 1 at the new level (mean of ts+2..3 s); overshoot past 1, rebound back, settling
+  function stepResponse(t, v, ts) {
+    const seg = (a, b) => v.filter((_, i) => t[i] >= a && t[i] < b);
+    const preV = seg(ts - 1500, ts - 100), postV = seg(ts + 2000, ts + 3000);
+    if (preV.length < 10 || postV.length < 10) return { ok: false, reason: 'too few frames' };
+    const pre = mean(preV), post = mean(postV), S = post - pre;
+    // pulse ripple before the step (detrended), as share of the step
+    const preT = t.filter(x => x >= ts - 1500 && x < ts - 100), b = preT.length ? (preV[preV.length - 1] - preV[0]) / ((preT[preT.length - 1] - preT[0]) || 1) : 0;
+    const noise = std(preV.map((x, i) => x - b * (preT[i] - preT[0])));
+    const out = { ok: Math.abs(S) > 3 * noise, pre, post, step: S, stepPct: 100 * S / (pre || 1), noisePct: 100 * noise / (Math.abs(S) || 1) };
+    if (!out.ok) { out.reason = 'the step is not larger than the pulse ripple'; return out; }
+    const pts = []; t.forEach((x, i) => { if (x >= ts && x <= ts + 3000) pts.push({ t: x - ts, x: (v[i] - pre) / S }); });
+    const c50 = pts.find(p => p.x >= 0.5); out.t50 = c50 ? c50.t : NaN;
+    let o = pts[0]; for (const p of pts) if (p.x > o.x) o = p;
+    out.overshoot = { pct: 100 * Math.max(0, o.x - 1), t: o.t };
+    let r = null; for (const p of pts) if (p.t > o.t && (!r || p.x < r.x)) r = p;
+    out.rebound = r && r.x < 1 ? { pct: 100 * (1 - r.x), t: r.t } : { pct: 0, t: NaN };
+    let last = 0; for (const p of pts) if (Math.abs(p.x - 1) > 0.1) last = p.t;
+    out.settleMs = last;
+    return out;
+  }
+
   // ---------- simulation (clearly labelled demo data) ----------
   function rng(seed) {
     let a = seed >>> 0;
@@ -816,6 +861,6 @@ const DSP = (() => {
     return { kind: o.kind === 'sim' ? 'sim' : 'file', created: o.created, mode: o.mode, cam: o.cam, device: o.device, meta: o.meta || null, pcg: { fs: o.pcg.fs, t0: o.pcg.t0, data }, ppg: o.ppg, acc: o.acc };
   }
 
-  return { assess, sliceRaw, seriesSummary, ppgWave, waveCorr, analyze, simulate, serialize, deserialize, decimateAudio, median, pct, mean, std, filtfilt, band, butter };
+  return { assess, sliceRaw, seriesSummary, ppgWave, waveCorr, waveFeatures, stepResponse, analyze, simulate, serialize, deserialize, decimateAudio, median, pct, mean, std, filtfilt, band, butter };
 })();
 if (typeof module !== 'undefined') module.exports = DSP;
