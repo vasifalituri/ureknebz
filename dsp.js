@@ -439,7 +439,7 @@ const DSP = (() => {
     for (let i = 0; i < d.length; i++) i16[i] = Math.round(d[i] * sc);
     const r2 = a => Array.from(a || [], v => Math.round(v * 100) / 100);
     return JSON.stringify({
-      app: 'UrekNebz', v: 1, kind: raw.kind, created: raw.created, mode: raw.mode, cam: raw.cam, device: raw.device || '',
+      app: 'UrekNebz', v: 1, kind: raw.kind, created: raw.created, mode: raw.mode, cam: raw.cam, device: raw.device || '', meta: raw.meta || null,
       pcg: { fs: raw.pcg.fs, t0: raw.pcg.t0, scale: sc, i16: toB64(new Uint8Array(i16.buffer)) },
       ppg: { t: r2(raw.ppg.t), r: r2(raw.ppg.r), g: r2(raw.ppg.g) },
       acc: raw.acc ? { t: r2(raw.acc.t), z: Array.from(raw.acc.z || [], v => Math.round(v * 1e5) / 1e5) } : null,
@@ -450,7 +450,7 @@ const DSP = (() => {
     if (!o || o.app !== 'UrekNebz' || !o.pcg) throw new Error('format');
     const u8 = fromB64(o.pcg.i16), i16 = new Int16Array(u8.buffer, u8.byteOffset, u8.byteLength >> 1), data = new Float32Array(i16.length);
     for (let i = 0; i < i16.length; i++) data[i] = i16[i] / o.pcg.scale;
-    return { kind: o.kind === 'sim' ? 'sim' : 'file', created: o.created, mode: o.mode, cam: o.cam, device: o.device, pcg: { fs: o.pcg.fs, t0: o.pcg.t0, data }, ppg: o.ppg, acc: o.acc };
+    return { kind: o.kind === 'sim' ? 'sim' : 'file', created: o.created, mode: o.mode, cam: o.cam, device: o.device, meta: o.meta || null, pcg: { fs: o.pcg.fs, t0: o.pcg.t0, data }, ppg: o.ppg, acc: o.acc };
   }
 
   return { analyze, simulate, serialize, deserialize, decimateAudio, median, pct, mean, std, filtfilt, band, butter };

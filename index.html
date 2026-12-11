@@ -69,7 +69,7 @@ ol.steps{margin:0;padding-left:22px}ol.steps li{margin:0 0 8px;font-size:15px}
 </div>
 
 <div class="wrap">
-<header class="top"><div class="logo">Ürək<span>Nəbz</span></div><div class="ver">research prototype v0.1</div></header>
+<header class="top"><div class="logo">Ürək<span>Nəbz</span></div><div class="ver">research prototype v0.2</div></header>
 
 <section id="home" class="view on">
   <h1>Heart sounds + pulse wave</h1>
@@ -104,6 +104,10 @@ ol.steps{margin:0;padding-left:22px}ol.steps li{margin:0 0 8px;font-size:15px}
     <button class="btn sec" id="bOpen">Open recording (.json)</button>
   </div>
   <button class="btn ghost" id="bHist">History and personal baseline</button>
+  <div class="row2">
+    <button class="btn ghost" id="bDiag">Phone diagnostics</button>
+    <button class="btn ghost" id="bTest">Technical test mode</button>
+  </div>
   <input type="file" id="fileIn" accept=".json,application/json" hidden>
   <div id="homeErr"></div>
   <p class="disc">Research prototype. Not a medical device and does not diagnose. If you have chest pain, severe shortness of breath or fainting, call <b>103</b> or <b>112</b> (Azerbaijan) right away.</p>
@@ -165,6 +169,58 @@ table.cmp td.num{text-align:right;white-space:nowrap}
   <button class="btn main" id="bAgain">Measure again</button>
   <button class="btn ghost" id="bHome">Home</button>
   <p class="disc">The S1 → pulse delay depends on this phone’s camera and microphone latency: compare it only over time, on the same phone and with the same grip. This is not a diagnosis.</p>
+</section>
+
+<style>
+.tbl{width:100%;border-collapse:collapse;font-size:14px}
+.tbl td,.tbl th{border-bottom:1px solid var(--line);padding:6px 4px;text-align:left;vertical-align:top}
+.tbl th{font-size:12.5px;color:var(--soft);border-bottom:2px solid var(--ink)}
+.tbl td.num,.tbl th.num{text-align:right;white-space:nowrap}
+.st-warn{color:var(--amber);font-weight:700}
+.big{font-size:30px;font-weight:800;letter-spacing:-.5px;line-height:1.15}
+.big small{font-size:15px;font-weight:600;color:var(--soft);margin-left:4px}
+#dVid{width:96px;height:72px;border-radius:8px;background:#000;object-fit:cover;flex:none}
+.flexrow{display:flex;gap:12px;align-items:center}
+.flexrow.sp{justify-content:space-between;padding:2px 4px 8px}
+textarea.out{width:100%;height:160px;font:12px/1.4 ui-monospace,Consolas,monospace;margin-top:8px}
+.ok-msg{background:#E6F2EA;color:#1E5A37;border-radius:12px;padding:10px 14px;font-weight:700;font-size:15px}
+</style>
+<section id="diag" class="view">
+  <h1>Phone diagnostics</h1>
+  <p class="sub">Shows in about a minute whether this phone records what the measurement needs. Nothing is saved or sent anywhere.</p>
+  <div class="card">
+    <p class="lbl">Camera to test</p>
+    <div class="seg" id="segCamD">
+      <button data-v="front">Front camera + screen light</button>
+      <button data-v="rear">Rear camera + flashlight</button>
+    </div>
+    <p class="hint">Set screen brightness to maximum. Then put the microphone on bare skin over the heart and your fingertip on the camera, as in a real measurement.</p>
+  </div>
+  <button class="btn main" id="bDiagGo">Start diagnostics</button>
+  <div id="diagErr"></div>
+  <div id="diagBody" hidden>
+    <h2>Microphone</h2>
+    <div class="card" style="overflow-x:auto"><table class="tbl" id="dMic"></table></div>
+    <div class="fig">
+      <canvas id="dSpec" aria-label="Live microphone spectrum from 0 to 500 Hz, heart-sound band 20 to 150 Hz highlighted"></canvas>
+      <p class="legend"><b class="r">Red</b>: live spectrum 0–500 Hz. Dark line: highest level in the last 3 s. The shaded area is the heart-sound band (20–150 Hz). If the phone’s audio processing cuts low frequencies, the spectrum drops sharply inside this area. <span id="dSpecTxt"></span></p>
+    </div>
+    <div class="fig">
+      <div class="flexrow sp"><div><div class="lbl" style="margin:0">Peaks above background, 20–150 Hz</div><div class="big" id="dPeak">—</div></div><div><div class="lbl" style="margin:0">Repeating pattern</div><div class="big" id="dRhy" style="font-size:20px">—</div></div></div>
+      <canvas id="dBand" aria-label="Energy in the 20 to 150 Hz band over the last 8 seconds"></canvas>
+      <p class="legend">Energy in the 20–150 Hz band over the last 8 s. With the microphone on bare skin over the heart you should see regular peaks (S1 and S2) at the rhythm of your heartbeat. A flat line means heart sounds are not reaching the app. Rough guide: under 3 dB is flat, 3–6 dB is weak, over 6 dB shows clear peaks.</p>
+    </div>
+    <h2>Camera</h2>
+    <div class="card" style="overflow-x:auto"><table class="tbl" id="dCam"></table></div>
+    <div class="fig">
+      <div class="flexrow" style="padding:2px 4px 8px"><video id="dVid" playsinline muted autoplay></video><div><div class="lbl" style="margin:0">Measured frame rate</div><div class="big" id="dFps">—</div><div class="hint" id="dRedTxt" style="margin:0"></div></div></div>
+      <canvas id="dRed" aria-label="Raw red channel of the camera over the last 10 seconds"></canvas>
+      <p class="legend"><b class="b">Blue</b>: raw red-channel brightness (0–255) of the camera image, last 10 s, no filtering. With a fingertip on the camera you should see a small regular wave at your pulse. Near 255 means overexposed; a jumpy line means the finger is moving.</p>
+    </div>
+    <button class="btn main" id="bDiagCopy">Copy report</button>
+    <div id="dCopyMsg"></div>
+  </div>
+  <button class="btn sec" id="bDiagBack">Stop and go home</button>
 </section>
 
 <section id="hist" class="view">
@@ -619,7 +675,7 @@ const DSP = (() => {
     for (let i = 0; i < d.length; i++) i16[i] = Math.round(d[i] * sc);
     const r2 = a => Array.from(a || [], v => Math.round(v * 100) / 100);
     return JSON.stringify({
-      app: 'UrekNebz', v: 1, kind: raw.kind, created: raw.created, mode: raw.mode, cam: raw.cam, device: raw.device || '',
+      app: 'UrekNebz', v: 1, kind: raw.kind, created: raw.created, mode: raw.mode, cam: raw.cam, device: raw.device || '', meta: raw.meta || null,
       pcg: { fs: raw.pcg.fs, t0: raw.pcg.t0, scale: sc, i16: toB64(new Uint8Array(i16.buffer)) },
       ppg: { t: r2(raw.ppg.t), r: r2(raw.ppg.r), g: r2(raw.ppg.g) },
       acc: raw.acc ? { t: r2(raw.acc.t), z: Array.from(raw.acc.z || [], v => Math.round(v * 1e5) / 1e5) } : null,
@@ -630,7 +686,7 @@ const DSP = (() => {
     if (!o || o.app !== 'UrekNebz' || !o.pcg) throw new Error('format');
     const u8 = fromB64(o.pcg.i16), i16 = new Int16Array(u8.buffer, u8.byteOffset, u8.byteLength >> 1), data = new Float32Array(i16.length);
     for (let i = 0; i < i16.length; i++) data[i] = i16[i] / o.pcg.scale;
-    return { kind: o.kind === 'sim' ? 'sim' : 'file', created: o.created, mode: o.mode, cam: o.cam, device: o.device, pcg: { fs: o.pcg.fs, t0: o.pcg.t0, data }, ppg: o.ppg, acc: o.acc };
+    return { kind: o.kind === 'sim' ? 'sim' : 'file', created: o.created, mode: o.mode, cam: o.cam, device: o.device, meta: o.meta || null, pcg: { fs: o.pcg.fs, t0: o.pcg.t0, data }, ppg: o.ppg, acc: o.acc };
   }
 
   return { analyze, simulate, serialize, deserialize, decimateAudio, median, pct, mean, std, filtfilt, band, butter };
@@ -642,8 +698,9 @@ if (typeof module !== 'undefined') module.exports = DSP;
 (() => {
 'use strict';
 const $ = s => document.querySelector(s);
-const views = ['home', 'rec', 'res', 'hist'];
-function show(id) { for (const v of views) $('#' + v).classList.toggle('on', v === id); if (id !== 'rec') window.scrollTo(0, 0); }
+const APP_VER = '0.2';
+const views = ['home', 'rec', 'res', 'hist', 'diag'];
+function show(id) { if (id !== 'diag' && D) stopDiag(); for (const v of views) $('#' + v).classList.toggle('on', v === id); if (id !== 'rec') window.scrollTo(0, 0); }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const fmt = (v, d = 0) => Number.isFinite(v) ? v.toFixed(d) : '—';
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -653,14 +710,22 @@ const store = {
 };
 
 // ---------- settings ----------
+let TEST = null; // technical-test context (volunteer code etc.) while test mode is active
 const set = Object.assign({ grip: 'A', cam: 'front', dur: 20 }, store.get('urek.set', {}));
-function bindSeg(id, key, conv = x => x) {
+const painters = [];
+function bindSeg(id, key, conv = x => x, obj = set, onChange) {
   const el = $(id);
-  const paint = () => el.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(conv(b.dataset.v) === set[key])));
-  el.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; set[key] = conv(b.dataset.v); store.set('urek.set', set); paint(); renderHow(); });
-  paint();
+  const paint = () => el.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(conv(b.dataset.v) === obj[key])));
+  el.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    obj[key] = conv(b.dataset.v);
+    if (obj === set) store.set('urek.set', set);
+    painters.forEach(p => p()); renderHow(); if (onChange) onChange();
+  });
+  painters.push(paint); paint();
 }
 bindSeg('#segGrip', 'grip'); bindSeg('#segCam', 'cam'); bindSeg('#segDur', 'dur', Number);
+bindSeg('#segCamD', 'cam', x => x, set, () => { if (D) startDiag(); });
 const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 function renderHow() {
   const s = [];
@@ -678,6 +743,14 @@ function renderHow() {
     : (set.cam === 'front' ? 'On Android the measurement runs full screen so the area next to the camera also gives white light.' : '');
 }
 renderHow();
+// phone model: Chrome hides it in the user agent, so ask the client hints API first
+let MODEL = '';
+const modelP = (async () => {
+  try { if (navigator.userAgentData && navigator.userAgentData.getHighEntropyValues) { const h = await navigator.userAgentData.getHighEntropyValues(['model']); if (h.model) return (MODEL = h.model); } } catch (e) { }
+  const m = navigator.userAgent.match(/Android[^;)]*;\s*([^;)]+?)(?:\sBuild[^;)]*)?\)/);
+  MODEL = m && m[1].trim() !== 'K' ? m[1].trim() : isIOS ? 'iPhone/iPad' : '';
+  return MODEL;
+})();
 
 // ---------- tones ----------
 function beep(ac, f, d, when = 0) {
@@ -696,6 +769,43 @@ process(inputs){const ch=inputs[0]&&inputs[0][0];if(ch){let s=0;for(let i=0;i<ch
 if(this.lc>=2048){this.port.postMessage({type:'lvl',v:Math.sqrt(this.lv/this.lc)});this.lv=0;this.lc=0}
 if(this.on){if(!this.started){this.started=true;this.port.postMessage({type:'t0',frame:currentFrame})}this.buf.push(new Float32Array(ch));this.n+=ch.length;if(this.n>=8192)this.flush()}}return true}}
 registerProcessor('urek-rec',Rec);`;
+
+// shared by the measurement and the diagnostics screen, so both test the same setup
+const AUDIO_REQ = { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 };
+function getMedia(cam) {
+  return navigator.mediaDevices.getUserMedia({
+    audio: AUDIO_REQ,
+    video: { facingMode: cam === 'front' ? 'user' : { ideal: 'environment' }, width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 30 } },
+  });
+}
+async function torchOn(vt) {
+  if (!vt || !vt.getCapabilities) return false;
+  try { const c = vt.getCapabilities(); if (c.torch) { await vt.applyConstraints({ advanced: [{ torch: true }] }); return true; } } catch (e) { }
+  return false;
+}
+// mean red/green of the image centre; "finger" = reddish, evenly lit
+function sampleFrame(cx, v) {
+  cx.drawImage(v, 0, 0, 40, 30);
+  const d = cx.getImageData(10, 7, 20, 16).data, n = d.length / 4;
+  let r = 0, g = 0, rr = 0;
+  for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; rr += d[i] * d[i]; }
+  r /= n; g /= n;
+  const sd = Math.sqrt(Math.max(0, rr / n - r * r));
+  return { r, g, finger: r > 35 && r > 1.25 * g && sd < 35 };
+}
+function trackInfo(stream) {
+  const pick = (o, keys) => { const r = {}; if (o) for (const k of keys) if (o[k] !== undefined) r[k] = o[k]; return r; };
+  const at = stream && stream.getAudioTracks()[0], vt = stream && stream.getVideoTracks()[0];
+  let vc = {};
+  try { vc = vt && vt.getCapabilities ? vt.getCapabilities() : {}; } catch (e) { }
+  return {
+    audio: at ? pick(at.getSettings(), ['sampleRate', 'sampleSize', 'channelCount', 'echoCancellation', 'noiseSuppression', 'autoGainControl', 'latency']) : null,
+    audioLabel: at ? at.label : '',
+    video: vt ? pick(vt.getSettings(), ['width', 'height', 'frameRate', 'facingMode', 'torch', 'resizeMode']) : null,
+    videoLabel: vt ? vt.label : '',
+    torchAvailable: !!vc.torch,
+  };
+}
 
 let S = null;
 function setPhase(a, b) { $('#phase').textContent = a; $('#phaseSub').textContent = b || ''; }
@@ -725,21 +835,15 @@ async function startMeasure() {
   $('#pFinger').textContent = 'Finger: —'; $('#pFinger').className = 'pill';
   show('rec'); setPhase('Get ready', 'Waiting for camera and microphone permission…');
   let stream;
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 },
-      video: { facingMode: set.cam === 'front' ? 'user' : { ideal: 'environment' }, width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 30 } },
-    });
-  } catch (e) { await cleanup(); ac.close().catch(() => { }); return homeErr(errText(e)); }
+  try { stream = await getMedia(set.cam); } catch (e) { await cleanup(); ac.close().catch(() => { }); return homeErr(errText(e)); }
   S.stream = stream;
   try { S.wake = await navigator.wakeLock?.request('screen'); } catch (e) { }
   const v = $('#vid');
   v.srcObject = stream;
   try { await v.play(); } catch (e) { }
   const vt = stream.getVideoTracks()[0];
-  if (set.cam === 'rear' && vt && vt.getCapabilities) {
-    try { const c = vt.getCapabilities(); if (c.torch) await vt.applyConstraints({ advanced: [{ torch: true }] }); } catch (e) { }
-  }
+  if (set.cam === 'rear') await torchOn(vt);
+  S.info = trackInfo(stream);
   // audio graph
   const src = ac.createMediaStreamSource(stream), sink = ac.createGain();
   sink.gain.value = 0; sink.connect(ac.destination);
@@ -754,7 +858,7 @@ async function startMeasure() {
       else if (m.type === 'data') S.chunks.push(m.d);
       else if (m.type === 'stopped' && S.stopped) S.stopped();
     };
-    src.connect(node); node.connect(sink); S.node = node;
+    src.connect(node); node.connect(sink); S.node = node; S.worklet = true;
     S.startRec = () => node.port.postMessage('start');
     S.stopRec = () => new Promise(r => { S.stopped = r; node.port.postMessage('stop'); setTimeout(r, 1500); });
   } catch (e) {
@@ -781,14 +885,9 @@ async function startMeasure() {
         lastVT = v.currentTime;
         let t = now;
         if (meta && meta.captureTime && Math.abs(meta.captureTime - now) < 1000) t = meta.captureTime;
-        cx.drawImage(v, 0, 0, 40, 30);
-        const d = cx.getImageData(10, 7, 20, 16).data, n = d.length / 4;
-        let r = 0, g = 0, rr = 0;
-        for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; rr += d[i] * d[i]; }
-        r /= n; g /= n;
-        const sd = Math.sqrt(Math.max(0, rr / n - r * r));
+        const { r, g, finger } = sampleFrame(cx, v);
         S.liveP.push(r); if (S.liveP.length > 150) S.liveP.shift();
-        S.finger = r > 35 && r > 1.25 * g && sd < 35;
+        S.finger = finger;
         if (S.recording) { S.pt.push(t - S.recStart); S.pr.push(r); S.pg.push(g); }
       }
     } catch (e) { }
@@ -837,9 +936,11 @@ function buildRaw() {
   let o = 0;
   for (const c of S.chunks) { all.set(c, o); o += c.length; }
   const data = DSP.decimateAudio(all, S.ac.sampleRate, 4000);
+  const pt = S.pt, fps = pt.length > 1 ? (pt.length - 1) * 1000 / (pt[pt.length - 1] - pt[0]) : NaN;
   return {
     kind: 'live', created: new Date().toISOString(), mode: set.grip, cam: set.cam,
     device: (navigator.userAgent.match(/\(([^)]+)\)/) || [, ''])[1].slice(0, 80),
+    meta: Object.assign({ app: APP_VER, audioContextRate: S.ac.sampleRate, worklet: !!S.worklet, rvfc: 'requestVideoFrameCallback' in HTMLVideoElement.prototype, cameraFps: Math.round(fps * 10) / 10, dur: set.dur }, S.info || {}, TEST ? { test: Object.assign({}, TEST) } : {}),
     pcg: { fs: 4000, t0: (S.t0audio ?? S.recStart) - S.recStart, data },
     ppg: { t: S.pt, r: S.pr, g: S.pg },
     acc: S.at.length > 50 ? { t: S.at, z: S.az } : null,
@@ -879,6 +980,228 @@ function liveLoop() {
     requestAnimationFrame(draw);
   };
   requestAnimationFrame(draw);
+}
+
+// ---------- diagnostics ----------
+let D = null;
+const BAND = [20, 150];
+function fitCanvas(cv, h) {
+  const dpr = Math.min(3, devicePixelRatio || 1), w = cv.clientWidth || 600;
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); cv.style.height = h + 'px'; }
+  const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
+  return { c, w, h };
+}
+async function stopDiag() {
+  if (!D) return;
+  const d = D; D = null; d.live = false;
+  try { d.stream && d.stream.getTracks().forEach(t => t.stop()); } catch (e) { }
+  try { await d.ac.close(); } catch (e) { }
+  try { d.wake && await d.wake.release(); } catch (e) { }
+  $('#dVid').srcObject = null;
+}
+async function startDiag() {
+  await stopDiag();
+  $('#diagErr').innerHTML = ''; $('#dCopyMsg').innerHTML = '';
+  const fail = msg => { $('#diagErr').innerHTML = `<p class="err">${esc(msg)}</p>`; $('#diagBody').hidden = true; };
+  if (!window.isSecureContext) return fail('Open this page over HTTPS to use the camera and microphone.');
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return fail('This browser does not support camera and microphone access. Use Chrome (Android).');
+  const AC = window.AudioContext || window.webkitAudioContext, ac = new AC();
+  ac.resume().catch(() => { });
+  const d = D = { ac, live: true, created: new Date().toISOString(), cam: set.cam, band: [], red: [], snaps: [], lastSnap: 0, avg: { sub: 0, low: 0, mid: 0, n: 0 }, stats: {} };
+  let stream;
+  try { stream = await getMedia(set.cam); } catch (e) { await stopDiag(); return fail(errText(e)); }
+  if (D !== d) { stream.getTracks().forEach(t => t.stop()); return; }
+  d.stream = stream;
+  try { d.wake = await navigator.wakeLock?.request('screen'); } catch (e) { }
+  const vt = stream.getVideoTracks()[0];
+  d.torch = set.cam === 'rear' ? await torchOn(vt) : false;
+  d.info = trackInfo(stream);
+  d.worklet = !!ac.audioWorklet;
+  // audio: full spectrum + a 20-150 Hz band-pass for the band energy trace
+  const src = ac.createMediaStreamSource(stream), sink = ac.createGain();
+  sink.gain.value = 0; sink.connect(ac.destination);
+  const an = ac.createAnalyser(); an.fftSize = 8192; an.smoothingTimeConstant = 0.5; an.minDecibels = -150; an.maxDecibels = 0;
+  src.connect(an); an.connect(sink);
+  let node = src;
+  for (const [type, f, q] of [['highpass', BAND[0], 0.5412], ['highpass', BAND[0], 1.3066], ['lowpass', BAND[1], 0.5412], ['lowpass', BAND[1], 1.3066]]) {
+    const b = ac.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; node.connect(b); node = b;
+  }
+  const an2 = ac.createAnalyser(); an2.fftSize = 2048; node.connect(an2); an2.connect(sink);
+  d.an = an; d.an2 = an2; d.binHz = ac.sampleRate / an.fftSize; d.nb = Math.min(an.frequencyBinCount, Math.ceil(500 / d.binHz) + 1);
+  d.spec = new Float32Array(an.frequencyBinCount); d.td = new Float32Array(an2.fftSize);
+  // camera
+  const v = $('#dVid'); v.srcObject = stream;
+  try { await v.play(); } catch (e) { }
+  const cv = document.createElement('canvas'); cv.width = 40; cv.height = 30;
+  const cx = cv.getContext('2d', { willReadFrequently: true });
+  let lastVT = -1;
+  const grab = (now, meta) => {
+    if (!d.live) return;
+    try {
+      if (meta || v.currentTime !== lastVT) {
+        lastVT = v.currentTime;
+        const f = sampleFrame(cx, v), t = performance.now();
+        d.red.push({ t, r: f.r, g: f.g }); d.finger = f.finger;
+        while (d.red.length && d.red[0].t < t - 10000) d.red.shift();
+      }
+    } catch (e) { }
+    if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(grab); else requestAnimationFrame(() => grab(performance.now()));
+  };
+  if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(grab); else requestAnimationFrame(() => grab(performance.now()));
+  $('#diagBody').hidden = false;
+  $('#bDiagGo').textContent = 'Restart diagnostics';
+  renderDiagTables();
+  let lastStats = 0;
+  const loop = () => {
+    if (!d.live) return;
+    const t = performance.now();
+    an2.getFloatTimeDomainData(d.td);
+    let s = 0; for (const x of d.td) s += x * x;
+    d.band.push({ t, db: Math.max(-100, 10 * Math.log10(s / d.td.length + 1e-15)) });
+    while (d.band.length && d.band[0].t < t - 8000) d.band.shift();
+    if (t - d.lastSnap >= 100) {
+      d.lastSnap = t; an.getFloatFrequencyData(d.spec);
+      d.snaps.push(d.spec.slice(0, d.nb)); if (d.snaps.length > 30) d.snaps.shift();
+      const A = d.avg, pw = (a, b) => { let p = 0; for (let i = Math.max(1, Math.round(a / d.binHz)); i <= Math.min(d.nb - 1, Math.round(b / d.binHz)); i++) p += 10 ** (d.spec[i] / 10); return p; };
+      if (Number.isFinite(d.spec[1])) { A.sub += pw(0, BAND[0]); A.low += pw(BAND[0], BAND[1]); A.mid += pw(BAND[1], 500); A.n++; }
+    }
+    if (t - lastStats >= 500) { lastStats = t; diagStats(d); }
+    drawDiag(d);
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+}
+function diagStats(d) {
+  const st = d.stats, b = d.band;
+  // frame rate over the last 2 s
+  const rf = d.red.filter(x => x.t > performance.now() - 2000);
+  if (rf.length > 2) {
+    const iv = []; for (let i = 1; i < rf.length; i++) iv.push(rf[i].t - rf[i - 1].t);
+    st.fps = (rf.length - 1) * 1000 / (rf[rf.length - 1].t - rf[0].t); st.frameJitterMs = DSP.std(iv);
+  }
+  if (d.red.length) { const last = d.red.slice(-15); st.redMean = DSP.mean(last.map(x => x.r)); }
+  st.finger = !!d.finger;
+  if (d.avg.n > 5) {
+    const A = d.avg;
+    st.levelSubDb = 10 * Math.log10(A.sub / A.n + 1e-15); st.levelBandDb = 10 * Math.log10(A.low / A.n + 1e-15); st.level150to500Db = 10 * Math.log10(A.mid / A.n + 1e-15);
+  }
+  if (b.length > 0 && b[b.length - 1].t - b[0].t > 3000) {
+    const dbs = b.map(x => x.db);
+    st.bandMedianDb = DSP.median(dbs); st.bandP95Db = DSP.pct(dbs, 0.95); st.peaksAboveBgDb = st.bandP95Db - st.bandMedianDb;
+    // repeating pattern: autocorrelation of the band envelope, 0.33-1.5 s
+    const fs = 50, t0 = b[0].t, n = Math.floor((b[b.length - 1].t - t0) / 1000 * fs), e = new Float64Array(n);
+    let j = 0;
+    for (let i = 0; i < n; i++) { const tt = t0 + i * 1000 / fs; while (j < b.length - 2 && b[j + 1].t < tt) j++; e[i] = Math.max(0, b[j].db - st.bandMedianDb); }
+    const m = DSP.mean(e); for (let i = 0; i < n; i++) e[i] -= m;
+    let e0 = 0; for (let i = 0; i < n; i++) e0 += e[i] * e[i];
+    let best = 0, bestLag = 0;
+    for (let L = Math.round(0.33 * fs); L <= Math.min(Math.round(1.5 * fs), n - fs); L++) {
+      let s = 0; for (let i = 0; i + L < n; i++) s += e[i] * e[i + L];
+      const r = e0 ? s / e0 * n / (n - L) : 0;
+      if (r > best) { best = r; bestLag = L; }
+    }
+    st.patternStrength = Math.round(best * 100) / 100; st.patternPeriodS = best > 0 ? bestLag / fs : null;
+  }
+  const pk = st.peaksAboveBgDb;
+  $('#dPeak').innerHTML = Number.isFinite(pk) ? `${fmt(pk, 1)}<small>dB · ${pk < 3 ? 'flat' : pk < 6 ? 'weak' : 'clear peaks'}</small>` : '<small>collecting…</small>';
+  $('#dRhy').textContent = st.patternStrength >= 0.3 ? `every ${fmt(st.patternPeriodS, 2)} s` : (Number.isFinite(st.patternStrength) ? 'not found' : '…');
+  $('#dFps').innerHTML = Number.isFinite(st.fps) ? `${fmt(st.fps, 1)}<small>fps</small>` : '<small>waiting for frames…</small>';
+  const r = st.redMean;
+  $('#dRedTxt').textContent = Number.isFinite(r) ? `Red level ${fmt(r)} of 255 · ${r > 250 ? 'overexposed' : r < 35 ? 'too dark' : st.finger ? 'finger on camera' : 'finger not detected'}` + (Number.isFinite(st.frameJitterMs) ? ` · frame timing ±${fmt(st.frameJitterMs, 1)} ms` : '') : '';
+  if (Number.isFinite(st.levelBandDb)) $('#dSpecTxt').textContent = `Average level, 20–150 Hz compared with 150–500 Hz: ${st.levelBandDb - st.level150to500Db >= 0 ? '+' : ''}${fmt(st.levelBandDb - st.level150to500Db, 1)} dB.`;
+}
+function renderDiagTables() {
+  const d = D, a = d.info.audio || {}, vs = d.info.video || {};
+  const want = (k, label) => {
+    const v = a[k];
+    const [txt, cls] = v === false ? ['off', 'st-ok'] : v === true ? ['ON: can cut heart sounds', 'st-dev'] : ['not reported', 'st-warn'];
+    return `<tr><td>${label}</td><td>off</td><td class="${cls}">${txt}</td></tr>`;
+  };
+  $('#dMic').innerHTML = `<tr><th>Setting</th><th>Requested</th><th>Applied</th></tr>` +
+    want('echoCancellation', 'Echo cancellation') + want('noiseSuppression', 'Noise suppression') + want('autoGainControl', 'Auto gain control') +
+    `<tr><td>Channels</td><td>1</td><td>${esc(a.channelCount ?? 'not reported')}</td></tr>` +
+    `<tr><td>Sample rate</td><td>—</td><td>${a.sampleRate ? esc(a.sampleRate) + ' Hz' : 'not reported'} (audio engine ${esc(d.ac.sampleRate)} Hz)</td></tr>` +
+    `<tr><td>Recorder</td><td>AudioWorklet</td><td class="${d.worklet ? 'st-ok' : 'st-warn'}">${d.worklet ? 'AudioWorklet' : 'fallback (older method)'}</td></tr>` +
+    `<tr><td>Microphone</td><td>—</td><td>${esc(d.info.audioLabel || '—')}</td></tr>`;
+  const rvfc = 'requestVideoFrameCallback' in HTMLVideoElement.prototype;
+  const torchTxt = d.cam === 'front' ? ['not used (screen light)', ''] : d.torch ? ['on', 'st-ok'] : ['not available: measure in bright light', 'st-dev'];
+  $('#dCam').innerHTML = `<tr><th>Setting</th><th>Requested</th><th>Applied</th></tr>` +
+    `<tr><td>Camera</td><td>${d.cam === 'front' ? 'front' : 'rear'}</td><td>${esc(vs.facingMode || '')} ${esc(d.info.videoLabel || '')}</td></tr>` +
+    `<tr><td>Resolution</td><td>320×240</td><td>${vs.width ? esc(vs.width) + '×' + esc(vs.height) : 'not reported'}</td></tr>` +
+    `<tr><td>Frame rate (setting)</td><td>30</td><td>${vs.frameRate ? fmt(vs.frameRate, 1) : 'not reported'}</td></tr>` +
+    `<tr><td>Flashlight (torch)</td><td>${d.cam === 'front' ? '—' : 'on'}</td><td class="${torchTxt[1]}">${torchTxt[0]}</td></tr>` +
+    `<tr><td>Frame timing</td><td>per frame</td><td class="${rvfc ? 'st-ok' : 'st-warn'}">${rvfc ? 'per frame (requestVideoFrameCallback)' : 'fallback (screen refresh)'}</td></tr>`;
+}
+function drawDiag(d) {
+  // spectrum 0-500 Hz
+  {
+    const { c, w, h } = fitCanvas($('#dSpec'), 190), padL = 34, padB = 20, pw = w - padL - 8, ph = h - padB - 8;
+    const nb = d.nb, live = d.snaps.length ? d.snaps[d.snaps.length - 1] : null;
+    if (live) {
+      const peak = new Float32Array(nb).fill(-Infinity);
+      for (const s of d.snaps) for (let i = 0; i < nb; i++) if (s[i] > peak[i]) peak[i] = s[i];
+      let top = -Infinity; for (let i = 1; i < nb; i++) if (Number.isFinite(peak[i])) top = Math.max(top, peak[i]);
+      top = Number.isFinite(top) ? Math.ceil((top + 5) / 10) * 10 : -20; const bot = top - 80;
+      const xf = f => padL + f / 500 * pw, yd = v => 8 + (1 - (Math.max(bot, Math.min(top, v)) - bot) / (top - bot)) * ph;
+      c.fillStyle = 'rgba(198,46,53,0.08)'; c.fillRect(xf(BAND[0]), 8, xf(BAND[1]) - xf(BAND[0]), ph);
+      c.strokeStyle = C.grid; c.lineWidth = 1; c.fillStyle = C.soft; c.font = '11px system-ui,Arial,sans-serif'; c.textBaseline = 'top';
+      for (let f = 0; f <= 500; f += 100) { const x = xf(f); c.beginPath(); c.moveTo(x, 8); c.lineTo(x, 8 + ph); c.stroke(); c.fillText(f + (f === 500 ? ' Hz' : ''), Math.min(x - 4, w - 40), 8 + ph + 4); }
+      for (let db = bot; db <= top; db += 20) { const y = yd(db); c.beginPath(); c.moveTo(padL, y); c.lineTo(padL + pw, y); c.stroke(); c.fillText(String(db), 2, y - 6); }
+      c.fillStyle = C.red; c.font = '600 11px system-ui,Arial,sans-serif'; c.fillText('20–150 Hz', xf(BAND[0]) + 3, 10);
+      c.fillStyle = 'rgba(198,46,53,0.18)'; c.strokeStyle = C.red; c.lineWidth = 2; c.beginPath(); c.moveTo(xf(0), yd(bot));
+      for (let i = 0; i < nb; i++) c.lineTo(xf(i * d.binHz), yd(live[i]));
+      c.lineTo(xf((nb - 1) * d.binHz), yd(bot)); c.closePath(); c.fill();
+      c.beginPath(); for (let i = 0; i < nb; i++) { const x = xf(i * d.binHz), y = yd(live[i]); i ? c.lineTo(x, y) : c.moveTo(x, y); } c.stroke();
+      c.strokeStyle = C.ink; c.lineWidth = 1.5; c.beginPath(); for (let i = 0; i < nb; i++) { const x = xf(i * d.binHz), y = yd(peak[i]); i ? c.lineTo(x, y) : c.moveTo(x, y); } c.stroke();
+      c.fillStyle = C.soft; c.font = '11px system-ui,Arial,sans-serif'; c.fillText('dB', 2, h - 14);
+    }
+  }
+  // band energy, last 8 s
+  {
+    const { c, w, h } = fitCanvas($('#dBand'), 130), b = d.band;
+    if (b.length > 2) {
+      const now = b[b.length - 1].t, dbs = b.map(x => x.db), lo = DSP.pct(dbs, 0.02) - 2, hi = Math.max(lo + 10, Math.max(...dbs) + 2);
+      const xt = t => 6 + (t - (now - 8000)) / 8000 * (w - 12), yd = v => 6 + (1 - (v - lo) / (hi - lo)) * (h - 12);
+      const med = d.stats.bandMedianDb;
+      if (Number.isFinite(med)) { c.strokeStyle = C.soft; c.setLineDash([4, 4]); c.lineWidth = 1; c.beginPath(); c.moveTo(6, yd(med)); c.lineTo(w - 6, yd(med)); c.stroke(); c.setLineDash([]); c.fillStyle = C.soft; c.font = '11px system-ui,Arial,sans-serif'; c.textBaseline = 'bottom'; c.fillText('background', 8, yd(med) - 2); }
+      c.strokeStyle = C.red; c.lineWidth = 2; c.beginPath(); b.forEach((x, i) => { const X = xt(x.t), Y = yd(x.db); i ? c.lineTo(X, Y) : c.moveTo(X, Y); }); c.stroke();
+    }
+  }
+  // raw red channel, last 10 s
+  {
+    const { c, w, h } = fitCanvas($('#dRed'), 130), r = d.red;
+    if (r.length > 2) {
+      const now = r[r.length - 1].t, vals = r.map(x => x.r), mn = Math.min(...vals), mx = Math.max(...vals), pad = Math.max(0.5, (mx - mn) * 0.1);
+      const lo = mn - pad, hi = mx + pad, xt = t => 6 + (t - (now - 10000)) / 10000 * (w - 12), yv = v => 16 + (1 - (v - lo) / (hi - lo)) * (h - 22);
+      c.strokeStyle = C.blue; c.lineWidth = 2; c.beginPath(); r.forEach((x, i) => { const X = xt(x.t), Y = yv(x.r); i ? c.lineTo(X, Y) : c.moveTo(X, Y); }); c.stroke();
+      c.fillStyle = C.soft; c.font = '11px system-ui,Arial,sans-serif'; c.textBaseline = 'top'; c.fillText(`${fmt(mn, 1)}–${fmt(mx, 1)}`, 8, 2);
+    }
+  }
+}
+function diagReport() {
+  const d = D;
+  if (!d) return null;
+  const r2 = v => Number.isFinite(v) ? Math.round(v * 100) / 100 : null, st = d.stats;
+  return {
+    app: 'UrekNebz', kind: 'diagnostics', appVersion: APP_VER, created: new Date().toISOString(),
+    userAgent: navigator.userAgent, model: MODEL, secureContext: window.isSecureContext,
+    microphone: { requested: AUDIO_REQ, applied: d.info.audio, label: d.info.audioLabel, audioContextRate: d.ac.sampleRate, baseLatency: d.ac.baseLatency ?? null, audioWorklet: d.worklet },
+    camera: { which: d.cam, applied: d.info.video, label: d.info.videoLabel, torchAvailable: d.info.torchAvailable, torchOn: d.torch, requestVideoFrameCallback: 'requestVideoFrameCallback' in HTMLVideoElement.prototype, measuredFps: r2(st.fps), frameJitterMs: r2(st.frameJitterMs) },
+    live: {
+      band20to150: { medianDb: r2(st.bandMedianDb), p95Db: r2(st.bandP95Db), peaksAboveBackgroundDb: r2(st.peaksAboveBgDb), patternPeriodS: r2(st.patternPeriodS), patternStrength: r2(st.patternStrength) },
+      avgLevelDb: { below20: r2(st.levelSubDb), band20to150: r2(st.levelBandDb), band150to500: r2(st.level150to500Db) },
+      redMean: r2(st.redMean), fingerDetected: !!st.finger,
+    },
+  };
+}
+async function copyReport() {
+  const rep = diagReport();
+  if (!rep) return;
+  const txt = JSON.stringify(rep, null, 2);
+  let ok = false;
+  try { await navigator.clipboard.writeText(txt); ok = true; } catch (e) { }
+  $('#dCopyMsg').innerHTML = ok ? '<p class="ok-msg">Report copied. Paste it into a message or a note.</p>'
+    : `<p class="hint">Copying did not work in this browser. Select all the text below and copy it:</p><textarea class="out" readonly>${esc(txt)}</textarea>`;
 }
 
 // ---------- results ----------
@@ -1189,6 +1512,10 @@ $('#bStart').onclick = () => startMeasure();
 $('#bStop').onclick = () => { if (S) S.abort = true; };
 $('#bAgain').onclick = () => startMeasure();
 $('#bHome').onclick = () => show('home');
+$('#bDiag').onclick = () => { show('diag'); $('#diagBody').hidden = true; $('#bDiagGo').textContent = 'Start diagnostics'; $('#diagErr').innerHTML = ''; };
+$('#bDiagGo').onclick = () => startDiag();
+$('#bDiagCopy').onclick = () => copyReport();
+$('#bDiagBack').onclick = () => show('home');
 $('#bDemo').onclick = () => openResult(DSP.simulate({ seed: (Math.random() * 1e9) | 0, hr: 64 + Math.round(Math.random() * 16) }));
 $('#bOpen').onclick = () => $('#fileIn').click();
 $('#fileIn').onchange = async e => {
