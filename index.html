@@ -123,7 +123,7 @@ ol.steps{margin:0;padding-left:22px}ol.steps li{margin:0 0 8px;font-size:15px}
 </div>
 
 <div class="wrap">
-<header class="top"><div class="logo">Ürək<span>Nəbz</span></div><div class="ver">research prototype v0.4.8</div></header>
+<header class="top"><div class="logo">Ürək<span>Nəbz</span></div><div class="ver">research prototype v0.4.9</div></header>
 
 <section id="home" class="view on">
   <h1>Heart sounds + pulse wave</h1>
@@ -148,6 +148,9 @@ ol.steps{margin:0;padding-left:22px}ol.steps li{margin:0 0 8px;font-size:15px}
     <p class="lbl" style="margin-top:14px">4. Lock camera exposure (experimental)</p>
     <div class="seg" id="segLockH"><button data-v="off">Off</button><button data-v="on">On</button></div>
     <p class="hint">On: the camera stops adjusting its brightness when recording starts. Being tested; leave Off unless you are comparing.</p>
+    <p class="lbl" style="margin-top:14px">5. Screen light colour (front camera)</p>
+    <div class="seg" id="segLightH"><button data-v="white">White</button><button data-v="green">Green</button></div>
+    <p class="hint">Green is being tested: in the first comparison the pulse wave was much cleaner with green light.</p>
   </div>
 
   <div class="card">
@@ -286,7 +289,7 @@ textarea.out{width:100%;height:160px;font:12px/1.4 ui-monospace,Consolas,monospa
     </div>
     <div class="card">
       <h3>Experiment: screen light colour</h3>
-      <p class="hint" style="margin-top:0">For the front camera. Blood absorbs green light strongly, and pulse sensors in watches and in some fingerprint scanners use green. Green: the 10-second check lights your finger with bright green instead of white. Measurements still use white.</p>
+      <p class="hint" style="margin-top:0">For the front camera. Blood absorbs green light strongly, and pulse sensors in watches and in some fingerprint scanners use green. Green: the 10-second check lights your finger with bright green instead of white. The same switch is on the home screen for measurements.</p>
       <div class="seg" id="segLight"><button data-v="white">White</button><button data-v="green">Green</button></div>
     </div>
     <div class="fig">
@@ -962,7 +965,7 @@ if (typeof module !== 'undefined') module.exports = DSP;
 (() => {
 'use strict';
 const $ = s => document.querySelector(s);
-const APP_VER = '0.4.8';
+const APP_VER = '0.4.9';
 const views = ['home', 'rec', 'res', 'hist', 'diag', 'tset', 'tres', 'stage'];
 function show(id) { if (id !== 'diag' && D) stopDiag(); for (const v of views) $('#' + v).classList.toggle('on', v === id); if (id !== 'rec') window.scrollTo(0, 0); }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -1191,6 +1194,10 @@ async function startMeasure() {
   if (set.cam === 'front' && !isIOS && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => { });
   S = { ac, abort: false, live: true, recording: false, chunks: [], pt: [], pr: [], pg: [], pgrid: [], at: [], az: [], liveP: [], level: 0, finger: false, t0audio: null, stopped: null };
   $('#light').style.display = set.cam === 'front' ? 'flex' : 'none';
+  const greenL = set.cam === 'front' && set.light === 'green';
+  $('#light').style.background = greenL ? '#00FF00' : '#FFFFFF';
+  $('#light').style.color = greenL ? '#0B3D0B' : '';
+  $('#light').textContent = greenL ? 'This green area lights up your finger' : 'This white area lights up your finger';
   $('#recErr').innerHTML = '';
   $('#pFinger').textContent = 'Finger: —'; $('#pFinger').className = 'pill';
   show('rec'); setPhase('Get ready', 'Waiting for camera and microphone permission…');
@@ -1302,7 +1309,7 @@ function buildRaw() {
   return {
     kind: 'live', created: new Date().toISOString(), mode: set.grip, cam: set.cam,
     device: (navigator.userAgent.match(/\(([^)]+)\)/) || [, ''])[1].slice(0, 80),
-    meta: Object.assign({ app: APP_VER, audioContextRate: S.ac.sampleRate, worklet: !!S.worklet, rvfc: 'requestVideoFrameCallback' in HTMLVideoElement.prototype, cameraFps: Math.round(fps * 10) / 10, dur: set.dur, exposureLock: set.lockExp ? (S.lockInfo || { locked: false }) : null }, S.info || {}, TEST ? { test: Object.assign({}, TEST) } : {}),
+    meta: Object.assign({ app: APP_VER, audioContextRate: S.ac.sampleRate, worklet: !!S.worklet, rvfc: 'requestVideoFrameCallback' in HTMLVideoElement.prototype, cameraFps: Math.round(fps * 10) / 10, dur: set.dur, screenLight: set.cam === 'front' ? set.light : null, exposureLock: set.lockExp ? (S.lockInfo || { locked: false }) : null }, S.info || {}, TEST ? { test: Object.assign({}, TEST) } : {}),
     pcg: { fs: 4000, t0: (S.t0audio ?? S.recStart) - S.recStart, data },
     ppg: { t: S.pt, r: S.pr, g: S.pg, grid: S.pgrid.some(x => x) ? S.pgrid : undefined },
     acc: S.at.length > 50 ? { t: S.at, z: S.az } : null,
@@ -1337,7 +1344,10 @@ function liveLoop() {
     const lv = Math.min(1, Math.sqrt(S.level) * 4);
     c.fillStyle = '#EEE9E0'; c.fillRect(8, H - 26, W - 16, 14);
     c.fillStyle = '#C62E35'; c.fillRect(8, H - 26, (W - 16) * lv, 14);
-    const f = $('#pFinger'); f.textContent = S.finger ? 'Finger: on camera' : 'Finger: not detected'; f.className = 'pill ' + (S.finger ? 'ok' : 'no');
+    const f = $('#pFinger');
+    // the finger detector is tuned for white light; with green light it is not shown as a verdict
+    if (set.cam === 'front' && set.light === 'green') { f.textContent = 'Finger: not checked (green light)'; f.className = 'pill'; }
+    else { f.textContent = S.finger ? 'Finger: on camera' : 'Finger: not detected'; f.className = 'pill ' + (S.finger ? 'ok' : 'no'); }
     const mic = $('#pMic'); mic.textContent = S.level > 0.0002 ? 'Microphone: working' : 'Microphone: no sound'; mic.className = 'pill ' + (S.level > 0.0002 ? 'ok' : 'no');
     requestAnimationFrame(draw);
   };
@@ -1667,6 +1677,7 @@ async function findLens() {
 bindSeg('#segLock', 'lockExp', x => x === 'on');
 bindSeg('#segLockH', 'lockExp', x => x === 'on');
 bindSeg('#segLight', 'light', x => x);
+bindSeg('#segLightH', 'light', x => x);
 async function exposureLock(d, on) {
   const vt = d.stream && d.stream.getVideoTracks()[0];
   if (!vt || !vt.getCapabilities) return { locked: false };
@@ -2120,7 +2131,7 @@ async function logTest(raw, r) {
     id, ts: raw.created, code: TEST.code, age: TEST.age, grip: raw.mode, cam: raw.cam, phone: TEST.phone, dur: TEST.dur,
     label: r.label, score: r.score, ppgOk: !!r.ppg.ok, pcgOk: !!(r.quality.pcgOk || r.quality.soundClear), ppgSQI: num(r.quality.ppg, 2), pcgSQI: num(r.quality.pcg, 2),
     hrPPG: num(m.hrPPG), hrPCG: num(m.hrPCG), delay: num(m.delayMed), s1s2: num(m.s1s2Med), def: Number.isFinite(m.deficitN) ? m.deficitN : null, method: r.anchor === 'sound' ? 'sound-anchored' : 'pulse',
-    fps: num(mi.cameraFps), ec: a.echoCancellation ?? null, ns: a.noiseSuppression ?? null, agc: a.autoGainControl ?? null, app: APP_VER, rec: false, lock: mi.exposureLock ? (mi.exposureLock.locked ? 'on' : 'unsupported') : 'off',
+    fps: num(mi.cameraFps), ec: a.echoCancellation ?? null, ns: a.noiseSuppression ?? null, agc: a.autoGainControl ?? null, app: APP_VER, rec: false, lock: mi.exposureLock ? (mi.exposureLock.locked ? 'on' : 'unsupported') : 'off', light: mi.screenLight || '',
   };
   const log = testLog(); log.push(e); store.set('urek.test', log);
   const n = log.length;
@@ -2175,7 +2186,7 @@ $('#tLog').addEventListener('click', async ev => {
 });
 const CSV_COLS = [['id', 'id'], ['date_time', 'ts'], ['volunteer', 'code'], ['age_group', 'age'], ['grip', 'grip'], ['camera', 'cam'], ['phone', 'phone'], ['duration_s', 'dur'],
   ['quality', 'label'], ['score', 'score'], ['both_channels_clean', e => e.label === 'good' || e.label === 'fair' ? 1 : 0], ['pulse_channel_ok', e => e.ppgOk ? 1 : 0], ['sound_channel_ok', e => e.pcgOk ? 1 : 0],
-  ['pulse_quality', 'ppgSQI'], ['sound_quality', 'pcgSQI'], ['hr_camera_bpm', 'hrPPG'], ['hr_sound_bpm', 'hrPCG'], ['s1_to_pulse_ms', 'delay'], ['s1_s2_ms', 's1s2'], ['beats_without_pulse', 'def'], ['pairing_method', 'method'], ['exposure_lock', 'lock'],
+  ['pulse_quality', 'ppgSQI'], ['sound_quality', 'pcgSQI'], ['hr_camera_bpm', 'hrPPG'], ['hr_sound_bpm', 'hrPCG'], ['s1_to_pulse_ms', 'delay'], ['s1_s2_ms', 's1s2'], ['beats_without_pulse', 'def'], ['pairing_method', 'method'], ['exposure_lock', 'lock'], ['screen_light', 'light'],
   ['camera_fps', 'fps'], ['mic_echo_cancellation', 'ec'], ['mic_noise_suppression', 'ns'], ['mic_auto_gain', 'agc'], ['app_version', 'app'], ['recording_stored', e => e.rec ? 1 : 0]];
 function testCsv() {
   const cell = v => { if (v == null) return ''; const s = String(v); return /[",\n;]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
