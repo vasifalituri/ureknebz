@@ -191,6 +191,18 @@ check('audio offset', { audioOffset: 120, seed: 11 }, 1);
   ok(f && f.first && f.notch && f.second && f.ratio > 0 && f.ratio < 1, `wave features: first hump ${f && f.first && f.first.t} ms, notch ${f && f.notch && f.notch.t} ms, ratio ${f && f.ratio.toFixed(2)}`);
   const g = D.waveFeatures(D.ppgWave(D.simulate({ seed: 75, notch: false }).ppg));
   ok(g && g.first && !g.notch && !Number.isFinite(g.ratio), 'wave features: no notch, no second hump');
+  { // real wave (red light, locked exposure, 2026-12-11): no minimum, but a shoulder at about 240-290 ms
+    const y = [0.082,0.08,0.073,0.06,0.042,0.024,0.009,0,0,0.01,0.028,0.052,0.08,0.11,0.142,0.181,0.23,0.292,0.37,0.461,0.561,0.664,0.76,0.845,0.912,0.961,0.989,1,0.995,0.978,0.952,0.92,0.882,0.841,0.798,0.756,0.715,0.677,0.643,0.612,0.584,0.561,0.541,0.524,0.509,0.498,0.488,0.48,0.472,0.461,0.447,0.428,0.403,0.373,0.339,0.305,0.273,0.248,0.229,0.217,0.21,0.205,0.201,0.196,0.19,0.184,0.18,0.177,0.175,0.174,0.172,0.166,0.158,0.148,0.136,0.125,0.118,0.116,0.119,0.127,0.137,0.148,0.157,0.162,0.165,0.168,0.17,0.173,0.178,0.182,0.184,0.182,0.176,0.166,0.156,0.147,0.143,0.145,0.154,0.169,0.189];
+    const r = D.waveFeatures({ ok: true, tauMin: -200, step: 10, y, hr: 71.1 });
+    ok(r && r.notch && r.notch.kind === 'shoulder' && r.notch.t >= 230 && r.notch.t <= 300, `wave features: shoulder on the real red-light wave at ${r && r.notch ? r.notch.t : '—'} ms`);
+  }
+  { // ripple line: a 10 Hz flicker on top of a 25 fps pulse signal is found; without it there is no strong line
+    const tt = [], clean = [], rip = [];
+    for (let k = 0; k < 375; k++) { const x = k * 40.03; tt.push(x); const p = Math.sin(2 * Math.PI * x / 880) + 0.02 * Math.sin(k * 12.9898) ; clean.push(p); rip.push(p + 0.15 * Math.sin(2 * Math.PI * 10.04 * x / 1000)); }
+    const a = D.specLine(tt, rip), b = D.specLine(tt, clean);
+    ok(a && near(a.hz, 10, 0.2) && a.db > 15, `ripple line: found at ${a && a.hz} Hz, ${a && a.db} dB`);
+    ok(b && b.db < a.db - 8, `ripple line: clean signal has no such line (${b && b.db} dB)`);
+  }
 }
 { // real recordings from phones (test-data/real/*.json): regression on what was measured
   const fs = require('fs'), path = require('path'), dir = path.join(__dirname, 'test-data', 'real');

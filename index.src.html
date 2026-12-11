@@ -124,7 +124,7 @@ ol.steps{margin:0;padding-left:22px}ol.steps li{margin:0 0 8px;font-size:15px}
 </div>
 
 <div class="wrap">
-<header class="top"><div class="logo">Ürək<span>Nəbz</span></div><div class="ver">research prototype v0.6.1</div></header>
+<header class="top"><div class="logo">Ürək<span>Nəbz</span></div><div class="ver">research prototype v0.6.2</div></header>
 
 <section id="home" class="view on">
   <h1>Heart sounds + pulse wave</h1>
@@ -150,8 +150,8 @@ ol.steps{margin:0;padding-left:22px}ol.steps li{margin:0 0 8px;font-size:15px}
     <div class="seg" id="segLockH"><button data-v="off">Off</button><button data-v="on">On</button></div>
     <p class="hint">On: the camera stops adjusting its brightness when recording starts. Being tested; leave Off unless you are comparing.</p>
     <p class="lbl" style="margin-top:14px">5. Screen light colour (front camera)</p>
-    <div class="seg" id="segLightH"><button data-v="white">White</button><button data-v="green">Green</button></div>
-    <p class="hint">Green is recommended: on real recordings the camera found the pulse by itself only with green light.</p>
+    <div class="seg" id="segLightH"><button data-v="white">White</button><button data-v="green">Green</button><button data-v="redfix">Red, fixed exposure</button></div>
+    <p class="hint">Green is recommended: on real recordings the camera found the pulse by itself only with green light. Red, fixed exposure is experimental (for studying the shape of the pulse wave): no assessment, not saved to the history.</p>
     <p class="lbl" style="margin-top:14px">6. Measurement</p>
     <div class="seg" id="segSeries"><button data-v="1">Single</button><button data-v="3">Series of 3</button></div>
     <p class="hint">Series: one recording of 3 parts in a row without moving (3 × the duration above); the result is the mean of the parts, which makes S1 → pulse steadier. Not used in the technical test.</p>
@@ -350,8 +350,8 @@ textarea.out{width:100%;height:160px;font:12px/1.4 ui-monospace,Consolas,monospa
       <table class="cmp" id="camCaps"></table>
       <div id="camLockRow" hidden>
         <p class="lbl" style="margin-top:12px">Lock exposure/WB during these tests</p>
-        <div class="seg" id="segCamLock"><button data-v="off">Automatic</button><button data-v="on">Locked (manual, current values)</button></div>
-        <p class="hint">Locked: once your finger is on the camera under green light, exposure and white balance are switched to manual at the values the camera uses at that moment, and back to automatic after the test.</p>
+        <div class="seg" id="segCamLock"><button data-v="off">Automatic</button><button data-v="on">Locked (current values)</button><button data-v="fix">Fixed 33.3 ms</button></div>
+        <p class="hint">Locked: once your finger is on the camera under green light, exposure and white balance are switched to manual at the values the camera uses at that moment. Fixed 33.3 ms: manual exposure of 33.3 ms (two periods of a 60 Hz screen, so its flicker averages out), with the ISO tuned once for each light colour. Both go back to automatic after the test.</p>
       </div>
       <p class="hint" id="camLockNo" hidden>This camera does not offer manual exposure or white balance: only automatic can be tested.</p>
       <div id="camBtns" class="row2" style="margin-top:10px">
@@ -442,7 +442,7 @@ textarea.out{width:100%;height:160px;font:12px/1.4 ui-monospace,Consolas,monospa
 (() => {
 'use strict';
 const $ = s => document.querySelector(s);
-const APP_VER = '0.6.1';
+const APP_VER = '0.6.2';
 const views = ['home', 'sym', 'rec', 'res', 'hist', 'diag', 'tset', 'tres', 'stage'];
 function show(id) { if (id !== 'diag' && D) stopDiag(); for (const v of views) $('#' + v).classList.toggle('on', v === id); if (id !== 'rec') window.scrollTo(0, 0); }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -462,7 +462,8 @@ const store = {
 
 // ---------- settings ----------
 let TEST = null; // technical-test context (volunteer code etc.) while test mode is active
-const set = Object.assign({ grip: 'A', cam: 'front', dur: 20, lockExp: false, light: 'green', fps: 30, series: 1, camLock: false }, store.get('urek.set', {}));
+const set = Object.assign({ grip: 'A', cam: 'front', dur: 20, lockExp: false, light: 'green', fps: 30, series: 1, camLock: 'off' }, store.get('urek.set', {}));
+if (typeof set.camLock !== 'string') set.camLock = set.camLock ? 'on' : 'off';
 const painters = [];
 function bindSeg(id, key, conv = x => x, obj = set, onChange) {
   const el = $(id);
@@ -674,10 +675,10 @@ async function startMeasure() {
   if (set.cam === 'front' && !isIOS && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => { });
   const me = S = { began: performance.now(), ac, abort: false, live: true, recording: false, chunks: [], pt: [], pr: [], pg: [], pgrid: [], at: [], az: [], liveP: [], level: 0, finger: false, t0audio: null, stopped: null };
   $('#light').style.display = set.cam === 'front' ? 'flex' : 'none';
-  const greenL = set.cam === 'front' && set.light === 'green';
-  $('#light').style.background = greenL ? '#00FF00' : '#FFFFFF';
-  $('#light').style.color = greenL ? '#0B3D0B' : '';
-  $('#light').textContent = greenL ? 'This green area lights up your finger' : 'This white area lights up your finger';
+  const greenL = set.cam === 'front' && set.light === 'green', redL = set.cam === 'front' && set.light === 'redfix';
+  $('#light').style.background = redL ? '#FF0000' : greenL ? '#00FF00' : '#FFFFFF';
+  $('#light').style.color = redL ? '#FFFFFF' : greenL ? '#0B3D0B' : '';
+  $('#light').textContent = redL ? 'This red area lights up your finger' : greenL ? 'This green area lights up your finger' : 'This white area lights up your finger';
   $('#recErr').innerHTML = '';
   $('#pFinger').textContent = 'Finger: —'; $('#pFinger').className = 'pill';
   show('rec'); setPhase('Get ready', 'Waiting for camera and microphone permission…');
@@ -737,6 +738,7 @@ async function startMeasure() {
         if (meta && meta.captureTime && Math.abs(meta.captureTime - now) < 1000) t = meta.captureTime;
         const { r, g, finger } = sampleFrame(cx, v);
         S.liveP.push(r); if (S.liveP.length > 150) S.liveP.shift();
+        S.lastR = S.lastR || []; S.lastR.push({ t, r }); if (S.lastR.length > 40) S.lastR.shift();
         S.finger = finger;
         if (S.recording) { S.pt.push(t - S.recStart); S.pr.push(r); S.pg.push(g); let gr = null; try { gr = frameGrid(gcx, v); } catch (e) { } S.pgrid.push(gr); }
       }
@@ -754,7 +756,13 @@ async function startMeasure() {
     if (S.abort) { await cleanup(); ac.close().catch(() => { }); return show(TEST ? 'tset' : 'home'); }
   }
   await sleep(250);
-  if (set.lockExp) S.lockInfo = await exposureLock(S, true);
+  if (set.cam === 'front' && set.light === 'redfix') {
+    setPhase('Setting the camera…', 'Keep still: finger on the camera.');
+    const level = () => { const a = S.lastR || [], now = a.length ? a[a.length - 1].t : 0, v = a.filter(x => x.t > now - 300).map(x => x.r); return v.length ? DSP.mean(v) : NaN; };
+    S.fixInfo = await camFix(stream.getVideoTracks()[0], level);
+    await sleep(600);
+    if (S !== me || S.abort) { await cleanup(); ac.close().catch(() => { }); return show(TEST ? 'tset' : 'home'); }
+  } else if (set.lockExp) S.lockInfo = await exposureLock(S, true);
   S.recStart = performance.now(); S.recording = true; S.startRec();
   const parts = !TEST && set.series === 3 ? 3 : 1, partMs = set.dur * 1000, dur = partMs * parts;
   S.series = parts; S.partMs = partMs;
@@ -792,7 +800,7 @@ function buildRaw() {
   return {
     kind: 'live', created: new Date().toISOString(), mode: set.grip, cam: set.cam,
     device: (navigator.userAgent.match(/\(([^)]+)\)/) || [, ''])[1].slice(0, 80),
-    meta: Object.assign({ app: APP_VER, audioContextRate: S.ac.sampleRate, worklet: !!S.worklet, rvfc: 'requestVideoFrameCallback' in HTMLVideoElement.prototype, cameraFps: Math.round(fps * 10) / 10, dur: set.dur, series: S.series || 1, partMs: S.partMs || set.dur * 1000, symptoms: TEST ? null : SYM, screenLight: set.cam === 'front' ? set.light : null, exposureLock: set.lockExp ? (S.lockInfo || { locked: false }) : null }, S.info || {}, TEST ? { test: Object.assign({}, TEST) } : {}),
+    meta: Object.assign({ app: APP_VER, audioContextRate: S.ac.sampleRate, worklet: !!S.worklet, rvfc: 'requestVideoFrameCallback' in HTMLVideoElement.prototype, cameraFps: Math.round(fps * 10) / 10, dur: set.dur, series: S.series || 1, partMs: S.partMs || set.dur * 1000, symptoms: TEST ? null : SYM, screenLight: set.cam === 'front' ? set.light : null, exposureLock: set.lockExp ? (S.lockInfo || { locked: false }) : null, exposureFix: S.fixInfo || null }, S.info || {}, TEST ? { test: Object.assign({}, TEST) } : {}),
     pcg: { fs: 4000, t0: (S.t0audio ?? S.recStart) - S.recStart, data },
     ppg: { t: S.pt, r: S.pr, g: S.pg, grid: S.pgrid.some(x => x) ? S.pgrid : undefined },
     acc: S.at.length > 50 ? { t: S.at, z: S.az } : null,
@@ -1170,7 +1178,36 @@ function renderCamCaps() {
   $('#camCaps').innerHTML = '<tr><th>Setting</th><th>Camera offers</th><th>Now</th></tr>' + ci.rows.map(r => `<tr><td>${r.key}</td><td>${esc(r.offered)}</td><td>${esc(r.now)}</td></tr>`).join('');
   $('#camLockRow').hidden = !ci.manual;
   $('#camLockNo').hidden = ci.manual;
-  if (!ci.manual && set.camLock) set.camLock = false;
+  if (!ci.manual) set.camLock = 'off';
+}
+// Fixed exposure: manual mode with an exposure of 33.3 ms = two full periods of a 60 Hz screen, so the screen
+// flicker averages out and the camera can run at 30 frames per second. The ISO is tuned once so that the lit
+// colour channel sits near the target level, then everything stays frozen. level(): mean of that channel now.
+async function camFix(vt, level, target = 150) {
+  const res = { fixed: false, steps: [] };
+  let c = {}; try { c = vt.getCapabilities(); } catch (e) { }
+  if (!(c.exposureMode || []).includes('manual') || !c.exposureTime) { res.error = 'manual exposure not offered'; return res; }
+  const st = vt.getSettings(), cl = (v, r) => Math.min(r.max, Math.max(r.min, v));
+  let exp = cl(333.3, c.exposureTime), iso = c.iso ? cl(Math.round((st.iso > 0 ? st.iso : 100) * (st.exposureTime > 0 ? st.exposureTime / exp : 1)), c.iso) : null;
+  const apply = async () => { const o = { exposureMode: 'manual', exposureTime: exp }; if (iso != null) o.iso = iso; try { await vt.applyConstraints({ advanced: [o] }); return true; } catch (e) { res.error = e.name; return false; } };
+  if (!(await apply())) return res;
+  if ((c.whiteBalanceMode || []).includes('manual')) { const o = { whiteBalanceMode: 'manual' }; if (c.colorTemperature) o.colorTemperature = cl(st.colorTemperature > 0 ? st.colorTemperature : 5000, c.colorTemperature); try { await vt.applyConstraints({ advanced: [o] }); } catch (e) { } }
+  res.fixed = true;
+  for (let k = 0; k < 6; k++) {
+    await sleep(450);
+    const L = await level();
+    res.steps.push({ exposureTime: exp, iso, level: Math.round(L * 10) / 10 });
+    if (!Number.isFinite(L) || Math.abs(L / target - 1) < 0.12 || iso == null) break;
+    let want = iso * target / Math.max(L, 1);
+    if (want < c.iso.min && exp > 170) { exp = cl(166.7, c.exposureTime); want *= 2; } // too bright: one period of 60 Hz
+    want = cl(Math.round(want), c.iso);
+    if (want === iso) break;
+    iso = want;
+    if (!(await apply())) break;
+  }
+  const s2 = vt.getSettings();
+  for (const k of CAMKEYS) if (s2[k] != null) res[k] = typeof s2[k] === 'number' ? Math.round(s2[k] * 100) / 100 : s2[k];
+  return res;
 }
 // lock exposure and white balance in manual mode at the values the camera uses right now
 async function manualLock(d, on) {
@@ -1206,7 +1243,7 @@ function camOverlay(d, title, how) {
   $('#chkLight').style.color = '#0B3D0B';
   $('#chkHow').innerHTML = how.map(x => `<li>${x}</li>`).join('');
   $('#chkFinger').textContent = title; $('#chkFinger').className = 'pill';
-  $('#chkMic').textContent = set.camLock ? 'Exposure/WB: locked' : 'Exposure/WB: automatic'; $('#chkMic').className = 'pill';
+  $('#chkMic').textContent = 'Exposure/WB: ' + ({ on: 'locked', fix: 'fixed 33.3 ms' }[set.camLock] || 'automatic'); $('#chkMic').className = 'pill';
   $('#chkVidSlot').appendChild(vid); vid.play().catch(() => { });
   ov.hidden = false; window.scrollTo(0, 0);
   if (!isIOS && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => { });
@@ -1232,9 +1269,19 @@ async function camTestStart(d, title, how) {
   const o = camOverlay(d, title, how);
   await o.light(GREEN, 'Green light 100%');
   await o.wait(6000, s => 'Place your finger: ' + s, 'Phone flat on the table, fingertip lightly on the camera.');
-  let lock = { locked: false };
-  if (set.camLock && o.alive()) { lock = await manualLock(d, true); await o.wait(500, 'Locking exposure…'); }
-  o.lock = lock;
+  o.lock = { locked: false };
+  // called after the light colour is set: lock once (current values) or tune the fixed exposure for this colour
+  o.prep = async ch => {
+    if (!o.alive()) return;
+    if (set.camLock === 'on' && !o.lock.locked) { o.ph('Locking exposure…', 'Keep still.'); o.lock = await manualLock(d, true); await sleep(500); }
+    if (set.camLock === 'fix') {
+      o.ph('Setting the camera…', 'Keep still.');
+      const level = () => { const now = d.red.length ? d.red[d.red.length - 1].t : 0, v = d.red.filter(x => x.t > now - 300).map(x => x[ch]); return v.length ? DSP.mean(v) : NaN; };
+      const r = await camFix(d.stream.getVideoTracks()[0], level);
+      o.lock = Object.assign({ locked: r.fixed, fix: true }, r);
+      await sleep(600);
+    }
+  };
   return o;
 }
 async function camTestEnd(d, o) {
@@ -1243,7 +1290,7 @@ async function camTestEnd(d, o) {
   document.querySelectorAll('#camBtns button').forEach(b => b.disabled = false);
   renderCamCaps();
 }
-const lockTxt = l => l && l.locked ? `locked${l.exposureTime != null ? ' (exposure ' + l.exposureTime + (l.iso != null ? ', ISO ' + l.iso : '') + ')' : ''}` : (set.camLock ? 'lock failed: automatic' : 'automatic');
+const lockTxt = l => l && l.locked ? `${l.fix ? 'fixed' : 'locked'}${l.exposureTime != null ? ' (exposure ' + fmt(l.exposureTime / 10, 1) + ' ms' + (l.iso != null ? ', ISO ' + l.iso : '') + ')' : ''}` : (set.camLock !== 'off' ? 'not available: automatic' : 'automatic');
 function fpsOf(fr) { return fr.length > 2 ? (fr.length - 1) * 1000 / (fr[fr.length - 1].t - fr[0].t) : NaN; }
 
 async function runStepTest() {
@@ -1251,6 +1298,7 @@ async function runStepTest() {
   const o = await camTestStart(d, 'Step test', HOW_TABLE.concat(['The light turns 30% darker after 3 seconds: keep still.']));
   if (!o) return;
   let ts = NaN;
+  await o.prep('g');
   if (o.alive()) {
     d.fo = [];
     await o.light(GREEN, 'Green light 100%');
@@ -1299,14 +1347,15 @@ async function runColorTest() {
   const d = D; if (!d) return;
   const o = await camTestStart(d, 'Color test', HOW_TABLE.concat(['15 s with green light, then 15 s with red light.']));
   if (!o) return;
-  const seg = {};
+  const seg = {}, locks = {};
   for (const [name, css, label] of [['green', GREEN, 'Green light'], ['red', RED, 'Red light']]) {
     if (!o.alive()) break;
     await o.light(css, label);
+    await o.prep(name === 'red' ? 'r' : 'g');
     await o.wait(2000, label + ': settling', 'Keep still.');
     d.fo = [];
     await o.wait(15000, s => label + ': ' + s + ' s', 'Keep still.');
-    seg[name] = (d.fo || []).slice();
+    seg[name] = (d.fo || []).slice(); locks[name] = o.lock;
   }
   const done = o.alive();
   await camTestEnd(d, o);
@@ -1317,7 +1366,8 @@ async function runColorTest() {
     const fr = seg[name] || [], w = DSP.ppgWave({ t: fr.map(f => f.t), r: fr.map(f => f.r), g: fr.map(f => f.g) });
     const f = DSP.waveFeatures(w);
     waves[name] = w;
-    d.camTests = (d.camTests || []).concat([{ test: `Color: ${name} light`, lock: lockTxt(o.lock), lockDetail: o.lock, fps: fpsOf(fr), wave: w.ok ? { n: w.n, hr: Math.round(w.hr * 10) / 10 } : { reason: w.reason }, features: f, trace: w.ok ? { tauMin: w.tauMin, step: w.step, y: w.y.map(v => Math.round(v * 1000) / 1000) } : null }]);
+    const line = DSP.specLine(fr.map(f => f.t), fr.map(f => f[w.ok && w.channel ? w.channel : name === 'red' ? 'r' : 'g']));
+    d.camTests = (d.camTests || []).concat([{ test: `Color: ${name} light`, lock: lockTxt(locks[name]), lockDetail: locks[name], fps: fpsOf(fr), ripple: line, channel: w.channel || null, wave: w.ok ? { n: w.n, hr: Math.round(w.hr * 10) / 10 } : { reason: w.reason }, features: f, trace: w.ok ? { tauMin: w.tauMin, step: w.step, y: w.y.map(v => Math.round(v * 1000) / 1000) } : null }]);
   }
   renderCamResults();
   const box = document.createElement('div'); box.className = 'card';
@@ -1340,12 +1390,12 @@ function renderCamResults() {
   const rows = (D && D.camTests) || [];
   if (!rows.length) { $('#camRes').innerHTML = ''; return; }
   const ms = v => Number.isFinite(v) ? Math.round(v) + ' ms' : '—';
-  $('#camRes').innerHTML = `<h3>Results</h3><div class="tblwrap"><table class="cmp"><tr><th>Test</th><th>Exposure/WB</th><th>fps</th><th>Swing past new level</th><th>Swing back (2nd bump)</th><th>Settled (±10%)</th><th>2nd / 1st hump</th><th>Notch</th></tr>` + rows.map(r => {
+  $('#camRes').innerHTML = `<h3>Results</h3><div class="tblwrap"><table class="cmp"><tr><th>Test</th><th>Exposure/WB</th><th>fps</th><th>Swing past new level</th><th>Swing back (2nd bump)</th><th>Settled (±10%)</th><th>2nd / 1st hump</th><th>Notch</th><th>Strongest ripple above 6 Hz</th></tr>` + rows.map(r => {
     const s = r.step, f = r.features;
     const sc = s ? (s.ok ? [`${fmt(s.overshoot.pct)}% at ${ms(s.overshoot.t)}`, s.rebound.pct > 0 ? `${fmt(s.rebound.pct)}% at ${ms(s.rebound.t)}` : 'none', ms(s.settleMs)] : [esc(s.reason || 'no result'), '', '']) : ['', '', ''];
-    const wc = r.features !== undefined ? (f && f.first ? [f.second ? `${fmt(f.ratio, 2)} (${f.first.t} / ${f.second.t} ms)` : `no 2nd hump (1st at ${f.first.t} ms)`, f.notch ? `yes, ${f.notch.t} ms, depth ${fmt(f.notch.depth, 2)}` : 'not found'] : [r.wave && r.wave.reason ? esc(r.wave.reason) : 'no wave', '']) : ['', ''];
-    return `<tr><td>${esc(r.test)}</td><td>${esc(r.lock)}</td><td class="num">${fmt(r.fps, 1)}</td>${sc.map(x => `<td>${x}</td>`).join('')}${wc.map(x => `<td>${x}</td>`).join('')}</tr>`;
-  }).join('') + `</table></div><p class="hint">Swing values are % of the light step; times are from the step. Step size and pulse ripple: ${rows.filter(r => r.step && r.step.ok).map(r => `${fmt(r.step.stepPct, 0)}% level change, ripple ${fmt(r.step.noisePct, 0)}% of it`).join('; ') || '—'}. Tap “Copy report” to send all rows with the raw curves.</p>`;
+    const wc = r.features !== undefined ? (f && f.first ? [f.second ? `${fmt(f.ratio, 2)} (${f.first.t} / ${f.second.t} ms)` : `no 2nd hump (1st at ${f.first.t} ms)`, f.notch ? `${f.notch.kind === 'shoulder' ? 'shoulder' : 'dip'} at ${f.notch.t} ms${f.notch.kind === 'shoulder' ? '' : ', depth ' + fmt(f.notch.depth, 2)}` : 'not found'] : [r.wave && r.wave.reason ? esc(r.wave.reason) : 'no wave', '']) : ['', ''];
+    return `<tr><td>${esc(r.test)}</td><td>${esc(r.lock)}</td><td class="num">${fmt(r.fps, 1)}</td>${sc.map(x => `<td>${x}</td>`).join('')}${wc.map(x => `<td>${x}</td>`).join('')}<td>${r.ripple ? `${fmt(r.ripple.hz, 1)} Hz, ${fmt(r.ripple.db)} dB` : ''}</td></tr>`;
+  }).join('') + `</table></div><p class="hint">Swing values are % of the light step; times are from the step. Notch: “dip” = a real minimum after the first hump, “shoulder” = the fall only flattens. Ripple: strongest regular line in the camera signal above 6 Hz, in dB over the background (under about 8 dB = no clear line). Step size and pulse ripple: ${rows.filter(r => r.step && r.step.ok).map(r => `${fmt(r.step.stepPct, 0)}% level change, ripple ${fmt(r.step.noisePct, 0)}% of it`).join('; ') || '—'}. Tap “Copy report” to send all rows with the raw curves.</p>`;
 }
 // ---------- rear lens choice: phones with several rear cameras ----------
 // The browser's default rear camera can be a lens far from the flashlight. The user can pick the lens
@@ -1699,8 +1749,9 @@ function openResult(raw) {
   const SER = R._series, V = SER ? Object.assign({}, m, SER.sum.metrics) : m, LBL = SER ? SER.sum.label : R.label;
   R._V = V; R._LBL = LBL;
   // shape of the pulse wave in grip A, for the finger-only check in diagnostics
-  if (raw.kind === 'live' && raw.mode === 'A' && LBL !== 'poor') { try { const w = DSP.ppgWave(raw.ppg); if (w.ok) store.set('urek.waveA', { at: raw.created, cam: raw.cam, light: raw.meta && raw.meta.screenLight, w: { ok: true, tauMin: w.tauMin, step: w.step, y: w.y.map(v => Math.round(v * 1000) / 1000) } }); } catch (e) { } }
-  if (raw.kind === 'live' && !isTest && LBL !== 'poor') {
+  if (raw.kind === 'live' && raw.mode === 'A' && LBL !== 'poor' && !(raw.meta && raw.meta.screenLight === 'redfix')) { try { const w = DSP.ppgWave(raw.ppg); if (w.ok) store.set('urek.waveA', { at: raw.created, cam: raw.cam, light: raw.meta && raw.meta.screenLight, w: { ok: true, tauMin: w.tauMin, step: w.step, y: w.y.map(v => Math.round(v * 1000) / 1000) } }); } catch (e) { } }
+  const EXPM = !!(raw.meta && raw.meta.screenLight === 'redfix');
+  if (raw.kind === 'live' && !isTest && !EXPM && LBL !== 'poor') {
     const h = store.get('urek.hist', []);
     h.push({ ts: raw.created, grip: raw.mode, cam: raw.cam, label: LBL, score: R.score, hrPPG: V.hrPPG, hrPCG: V.hrPCG, delay: V.delayMed, s1s2: V.s1s2Med, def: V.deficitN, cv: m.rrCV, nrmssd: V.nRMSSD, series: nPart });
     store.set('urek.hist', h.slice(-200));
@@ -1816,6 +1867,7 @@ function renderVerdict(raw, V, label, isTest) {
   if (isTest) { box.innerHTML = ''; return; }
   if (raw.kind === 'sim') { box.innerHTML = '<div class="verdict grey"><b>No assessment</b><p>SIMULATION: the assessment is made only for real measurements.</p></div>'; return; }
   if (raw.kind !== 'live') { box.innerHTML = '<div class="verdict grey"><b>No assessment</b><p>An assessment is made only right after a measurement on this phone.</p></div>'; return; }
+  if (raw.meta && raw.meta.screenLight === 'redfix') { box.innerHTML = '<div class="verdict grey"><b>No assessment</b><p>Experimental recording (red light, fixed exposure): used only to study the shape of the pulse wave. Not saved to your history.</p></div>'; return; }
   const A = R._assess = DSP.assess({ current: { at: Date.parse(raw.created), label, grip: raw.mode, cam: raw.cam, metrics: V }, history: histForAssess(!!R._saved), now: Date.parse(raw.created), symptoms: sym });
   const [cls, title, text] = VERDICT[A.level];
   const noBase = A.level !== 'none' && A.baseline && A.baseline.n < 3;
@@ -2177,7 +2229,7 @@ $('#bDiagCheck').onclick = () => runCheck();
 $('#bFinger').onclick = () => runFingerOnly();
 $('#bStep').onclick = () => runStepTest();
 $('#bColor').onclick = () => runColorTest();
-bindSeg('#segCamLock', 'camLock', x => x === 'on');
+bindSeg('#segCamLock', 'camLock', x => x);
 // automated UI tests only (page opened with ?selftest): open simulated data as if it were a live measurement
 if (/[?&]selftest\b/.test(location.search)) window.__selftest = { openLive: (opt, meta) => { const r = DSP.simulate(opt); r.kind = 'live'; r.mode = set.grip; r.cam = set.cam; r.meta = Object.assign({ app: APP_VER }, meta || {}); openResult(r); }, store };
 $('#bChkCancel').onclick = () => { if (D && D.chk) D.chk.cancel = true; };

@@ -706,7 +706,7 @@ const DSP = (() => {
     if (!E) return { ok: false, reason: 'no complete pulse waves' };
     let mn = Infinity, mx = -Infinity;
     for (const v of E.y) { mn = Math.min(mn, v); mx = Math.max(mx, v); }
-    return { ok: true, tauMin: -200, step: E.step, y: Array.from(E.y, v => (v - mn) / ((mx - mn) || 1)), n: E.n, hr: P.hr, sqi: P.sqi };
+    return { ok: true, tauMin: -200, step: E.step, y: Array.from(E.y, v => (v - mn) / ((mx - mn) || 1)), n: E.n, hr: P.hr, sqi: P.sqi, channel: P.channel };
   }
   function waveCorr(a, b) { const n = Math.min(a.length, b.length); return n > 10 ? corr(a.slice(0, n), b.slice(0, n)) : NaN; }
 
@@ -728,9 +728,35 @@ const DSP = (() => {
       if (m < 0 && y[i] <= y[i - 1] && y[i] < y[i + 1]) m = i;
       else if (m >= 0 && isMax(i)) { p2 = i; break; }
     }
-    const notch = m >= 0 && p2 >= 0 && y[p2] - y[m] >= 0.02 ? { t: at(m), depth: y[p2] - y[m] } : null;
+    let notch = m >= 0 && p2 >= 0 && y[p2] - y[m] >= 0.02 ? { kind: 'dip', t: at(m), depth: y[p2] - y[m] } : null;
     const second = p2 >= 0 && notch ? { t: at(p2), h: h(p2) } : null;
+    if (!notch) {
+      // no real minimum: a shoulder, where the fall flattens between two steeper parts
+      const d = i => y[i + 1] - y[i - 1], end = Math.min(y.length - 2, idx(lim));
+      for (let i = p1 + 4; i < end; i++) {
+        if (!(d(i) < 0 && d(i) >= d(i - 1) && d(i) > d(i + 1))) continue;
+        let before = 0, after = 0;
+        for (let k = p1 + 1; k < i; k++) before = Math.min(before, d(k));
+        for (let k = i + 1; k <= Math.min(end, i + 15); k++) after = Math.min(after, d(k));
+        if (before < 0 && after <= 0.3 * before && 1 - d(i) / ((before + after) / 2) >= 0.4) { notch = { kind: 'shoulder', t: at(i), level: h(i), flattening: 1 - d(i) / ((before + after) / 2) }; break; }
+      }
+    }
     return { first: { t: at(p1), h: h(p1) }, second, notch, ratio: second ? second.h / h(p1) : NaN };
+  }
+  // strongest regular line above 6 Hz in an unevenly sampled camera signal (screen flicker shows up here)
+  function specLine(t, v) {
+    const n = Math.min(t.length, v.length);
+    if (n < 60) return null;
+    const m = mean(v.slice(0, n)), fps = (n - 1) * 1000 / (t[n - 1] - t[0]), spec = [];
+    for (let fq = 6; fq < fps / 2 - 0.3; fq += 0.1) { // from 6 Hz: below that the harmonics of the pulse itself dominate
+      let re = 0, im = 0;
+      for (let i = 0; i < n; i++) { const a = 2 * Math.PI * fq * (t[i] - t[0]) / 1000; re += (v[i] - m) * Math.cos(a); im += (v[i] - m) * Math.sin(a); }
+      spec.push([fq, re * re + im * im]);
+    }
+    if (spec.length < 10) return null;
+    const bg = median(spec.map(x => x[1])) || 1e-12; let top = spec[0];
+    for (const x of spec) if (x[1] > top[1]) top = x;
+    return { hz: Math.round(top[0] * 10) / 10, db: Math.round(10 * Math.log10(top[1] / bg) * 10) / 10 };
   }
   // response of the camera signal to a sudden change of the screen light at time ts (ms):
   // x = 0 before, 1 at the new level (mean of ts+2..3 s); overshoot past 1, rebound back, settling
@@ -861,6 +887,6 @@ const DSP = (() => {
     return { kind: o.kind === 'sim' ? 'sim' : 'file', created: o.created, mode: o.mode, cam: o.cam, device: o.device, meta: o.meta || null, pcg: { fs: o.pcg.fs, t0: o.pcg.t0, data }, ppg: o.ppg, acc: o.acc };
   }
 
-  return { assess, sliceRaw, seriesSummary, ppgWave, waveCorr, waveFeatures, stepResponse, analyze, simulate, serialize, deserialize, decimateAudio, median, pct, mean, std, filtfilt, band, butter };
+  return { assess, sliceRaw, seriesSummary, ppgWave, waveCorr, waveFeatures, stepResponse, specLine, analyze, simulate, serialize, deserialize, decimateAudio, median, pct, mean, std, filtfilt, band, butter };
 })();
 if (typeof module !== 'undefined') module.exports = DSP;
