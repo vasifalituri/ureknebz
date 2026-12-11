@@ -123,7 +123,7 @@ ol.steps{margin:0;padding-left:22px}ol.steps li{margin:0 0 8px;font-size:15px}
 </div>
 
 <div class="wrap">
-<header class="top"><div class="logo">Ürək<span>Nəbz</span></div><div class="ver">research prototype v0.4.7</div></header>
+<header class="top"><div class="logo">Ürək<span>Nəbz</span></div><div class="ver">research prototype v0.4.8</div></header>
 
 <section id="home" class="view on">
   <h1>Heart sounds + pulse wave</h1>
@@ -284,6 +284,11 @@ textarea.out{width:100%;height:160px;font:12px/1.4 ui-monospace,Consolas,monospa
       <div class="seg" id="segLock"><button data-v="off">Off</button><button data-v="on">On</button></div>
       <p class="hint" id="lockCaps"></p>
     </div>
+    <div class="card">
+      <h3>Experiment: screen light colour</h3>
+      <p class="hint" style="margin-top:0">For the front camera. Blood absorbs green light strongly, and pulse sensors in watches and in some fingerprint scanners use green. Green: the 10-second check lights your finger with bright green instead of white. Measurements still use white.</p>
+      <div class="seg" id="segLight"><button data-v="white">White</button><button data-v="green">Green</button></div>
+    </div>
     <div class="fig">
       <div class="flexrow" style="padding:2px 4px 8px"><video id="dVid" playsinline muted autoplay></video><div><div class="lbl" style="margin:0">Measured frame rate</div><div class="big" id="dFps">—</div><div class="hint" id="dRedTxt" style="margin:0"></div></div></div>
       <canvas id="dRed" aria-label="Raw red channel of the camera over the last 10 seconds"></canvas>
@@ -373,7 +378,7 @@ textarea.out{width:100%;height:160px;font:12px/1.4 ui-monospace,Consolas,monospa
 (() => {
 'use strict';
 const $ = s => document.querySelector(s);
-const APP_VER = '0.4.7';
+const APP_VER = '0.4.8';
 const views = ['home', 'rec', 'res', 'hist', 'diag', 'tset', 'tres', 'stage'];
 function show(id) { if (id !== 'diag' && D) stopDiag(); for (const v of views) $('#' + v).classList.toggle('on', v === id); if (id !== 'rec') window.scrollTo(0, 0); }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -393,7 +398,7 @@ const store = {
 
 // ---------- settings ----------
 let TEST = null; // technical-test context (volunteer code etc.) while test mode is active
-const set = Object.assign({ grip: 'A', cam: 'front', dur: 20, lockExp: false }, store.get('urek.set', {}));
+const set = Object.assign({ grip: 'A', cam: 'front', dur: 20, lockExp: false, light: 'white' }, store.get('urek.set', {}));
 const painters = [];
 function bindSeg(id, key, conv = x => x, obj = set, onChange) {
   const el = $(id);
@@ -942,6 +947,11 @@ async function runCheck() {
   btn.disabled = true; d.check = null; box.innerHTML = '';
   const front = d.cam === 'front';
   $('#chkLight').style.display = front ? '' : 'none';
+  // green light experiment: the finger detector is tuned for white light, so with green the check waits a fixed 5 s instead
+  const green = front && set.light === 'green';
+  $('#chkLight').style.background = green ? '#00FF00' : '#FFFFFF';
+  $('#chkLight').style.color = green ? '#0B3D0B' : '';
+  $('#chkLight').textContent = green ? 'This green area lights up your finger' : 'This white area lights up your finger';
   $('#chkHow').innerHTML = CHK_HOW(d.cam).map(x => `<li>${x}</li>`).join('');
   const vid = $('#dVid'), home = vid.parentNode, next = vid.nextSibling;
   $('#chkVidSlot').appendChild(vid); vid.play().catch(() => { });
@@ -963,6 +973,7 @@ async function runCheck() {
   const w0 = performance.now(); let since = null, noFinger = false;
   while (alive()) {
     const t = performance.now();
+    if (green) { if (t - w0 >= 5000) break; ph('Place your finger: ' + Math.ceil((5000 - (t - w0)) / 1000), 'Cover the camera completely, lightly, with the pad of your index finger.'); await sleep(100); continue; }
     if (d.finger) { if (since == null) since = t; if (t - since >= 2000) break; } else since = null;
     if (t - w0 > 20000) { noFinger = true; break; }
     ph('Place your finger', since != null ? 'Finger found: keep it there…' : 'Cover the camera completely, lightly, with the pad of your index finger.');
@@ -996,12 +1007,13 @@ async function runCheck() {
   if (!Number.isFinite(pk) || pk < 3) tips.push('Sound: no heart sounds reached the microphone. Press the bottom edge of the phone firmly against bare skin below the left nipple.');
   else if (!rh) tips.push(`Sound: loud (${fmt(pk, 1)} dB) but irregular peaks. Most likely rubbing, movement, breathing noise or talking, not heart sounds. Keep the phone pressed firmly and completely still.`);
   else tips.push(`Sound: regular peaks every ${fmt(st.patternPeriodS, 2)} s (about ${fmt(60 / st.patternPeriodS)} per minute). If this is close to your pulse, heart sounds are reaching the microphone.`);
-  if (Number.isFinite(fsh) && fsh < 0.8) tips.push(`Camera: the finger covered the camera only ${fmt(fsh * 100)}% of the time. Cover it completely and keep the finger still, without pressing.`);
+  if (green) { } else if (Number.isFinite(fsh) && fsh < 0.8) tips.push(`Camera: the finger covered the camera only ${fmt(fsh * 100)}% of the time. Cover it completely and keep the finger still, without pressing.`);
   else if (Number.isFinite(fsh)) tips.push(`Camera: finger on the camera ${fmt(fsh * 100)}% of the time.`);
-  st.exposureLock = lockInfo;
+  st.exposureLock = lockInfo; st.screenLight = front ? (green ? 'green' : 'white') : null;
+  if (green) tips.push('Green light: the finger detector is tuned for white light, so the finger share above may be wrong. The pulse map below is what matters.');
   if (set.lockExp) tips.push(lockInfo && lockInfo.locked ? `Exposure locked during the check (exposure: ${lockInfo.exposureMode || '?'}, white balance: ${lockInfo.whiteBalanceMode || '?'}).` : 'Exposure lock was requested, but this camera does not support it.');
   if (Number.isFinite(st.fps) && st.fps < 25) tips.push(`Camera: only ${fmt(st.fps, 1)} frames per second. The camera slows down in the dark: set screen brightness to maximum${front ? '' : ' and check that the flashlight is on'}.`);
-  const good = rh && pk >= 6 && Number.isFinite(fsh) && fsh >= 0.8;
+  const good = rh && pk >= 6 && (green || (Number.isFinite(fsh) && fsh >= 0.8));
   box.innerHTML = `<div class="card"><h3>10-second check: ${good ? 'looks good' : 'repeat it'}</h3><ul class="tips">${tips.map(x => `<li>${esc(x)}</li>`).join('')}</ul>${pulseMapHtml(st.pulseMap)}<p class="hint">Tap “Copy report” and send it. The report includes this check.</p></div>`;
   btn.textContent = 'Repeat 10-second check';
   try { navigator.vibrate && navigator.vibrate(150); } catch (e) { }
@@ -1070,6 +1082,7 @@ async function findLens() {
 // exposure / white-balance lock experiment (diagnostics only)
 bindSeg('#segLock', 'lockExp', x => x === 'on');
 bindSeg('#segLockH', 'lockExp', x => x === 'on');
+bindSeg('#segLight', 'light', x => x);
 async function exposureLock(d, on) {
   const vt = d.stream && d.stream.getVideoTracks()[0];
   if (!vt || !vt.getCapabilities) return { locked: false };
@@ -1156,7 +1169,7 @@ function diagReport() {
   if (!d) return null;
   const r2 = v => Number.isFinite(v) ? Math.round(v * 100) / 100 : null;
   const pack = st => ({
-    windowS: st.windowS, at: st.at, exposureLock: st.exposureLock || null, fingerWaitS: st.fingerWaitS, startedWithoutFinger: st.startedWithoutFinger, pulseMap: st.pulseMap || null, trace: st.trace,
+    windowS: st.windowS, at: st.at, screenLight: st.screenLight || null, exposureLock: st.exposureLock || null, fingerWaitS: st.fingerWaitS, startedWithoutFinger: st.startedWithoutFinger, pulseMap: st.pulseMap || null, trace: st.trace,
     band20to150: { medianDb: r2(st.bandMedianDb), p95Db: r2(st.bandP95Db), peaksAboveBackgroundDb: r2(st.peaksAboveBgDb), patternPeriodS: r2(st.patternPeriodS), patternStrength: r2(st.patternStrength) },
     avgLevelDb: { below20: r2(st.levelSubDb), band20to150: r2(st.levelBandDb), band150to500: r2(st.level150to500Db) },
     camera: { fps: r2(st.fps), frameJitterMs: r2(st.frameJitterMs), redMean: r2(st.redMean), greenMean: r2(st.greenMean), imageSpread: r2(st.imageSpread), fingerShare: r2(st.fingerShare), pulseAmp: r2(st.pulseAmp), redClipShare: r2(st.redClipShare) },
