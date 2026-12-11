@@ -408,6 +408,13 @@ const DSP = (() => {
             out.metrics.systFrac = out.metrics.s1s2Med / T;
             // beats heard but with no pulse wave reaching the finger
             const s1med = median(good.map(p => p.s1a));
+            // Found on a real recording (green light, 2026-12-11): a beat flagged "no pulse" had a weaker pulse
+            // wave of the usual shape (correlation 0.76 with the averaged wave) that beat detection missed.
+            // A heard beat counts as "without pulse" only if no wave of the usual shape is near its expected time.
+            const W0 = -100, WL = Math.round(0.35 * P.fs), segAt = ft => { const i0 = Math.round((ft + W0 - P.t0) / 1000 * P.fs); return i0 >= 0 && i0 + WL <= P.y.length ? P.y.slice(i0, i0 + WL) : null; };
+            const tpl = new Float64Array(WL); let tn = 0;
+            for (const p of good) { const sg = segAt(p.ft); if (sg) { for (let j = 0; j < WL; j++) tpl[j] += sg[j]; tn++; } }
+            const waveNear = ft => { if (tn < 4) return -1; let bc = -1; for (let sh = -60; sh <= 60; sh += 10) { const sg = segAt(ft + sh); if (sg) bc = Math.max(bc, corr(sg, tpl)); } return bc; };
             for (let k = 0; k < P.beats.length - 1; k++) {
               const f0 = P.beats[k].ft, f1 = P.beats[k + 1].ft;
               if (f1 - f0 < 1.45 * T) continue;
@@ -416,7 +423,10 @@ const DSP = (() => {
               const pk = near((ws + we) / 2, (we - ws) / 2);
               if (!pk || pk.amp < 0.5 * s1med) continue;
               const p2 = near(pk.t + 0.85 * best.gap, 0.25 * best.gap);
-              if (p2 && p2.amp >= 0.25 * s1med) out.deficits.push({ t: pk.t, s2: p2.t, amp: pk.amp });
+              if (!p2 || p2.amp < 0.25 * s1med) continue;
+              const wc = waveNear(pk.t - best.ta);
+              if (wc >= 0.5) { (out.weakBeats = out.weakBeats || []).push({ t: pk.t, corr: wc }); continue; }
+              out.deficits.push({ t: pk.t, s2: p2.t, amp: pk.amp });
             }
             out.metrics.deficitN = out.deficits.length;
             const s1t = good.map(p => p.s1).concat(out.deficits.map(d => d.t)).sort((a, b) => a - b), iv = [];

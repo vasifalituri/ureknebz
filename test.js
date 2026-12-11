@@ -101,6 +101,22 @@ check('audio offset', { audioOffset: 120, seed: 11 }, 1);
       ok(r.quality.soundClear === true, 'real 12:47: sound recognised as clear');
       ok(r.tips.includes('ppg_none') && !r.tips.includes('pcg_weak'), `real 12:47: camera tip only (got ${r.tips.join(',')})`);
     },
+    // same phone, front camera, GREEN screen light, 2026-12-11 13:47. The camera alone finds the pulse (no sound anchoring).
+    // One beat at 7.7 s has a weaker pulse wave of the usual shape that beat detection missed: not a beat without pulse.
+    '20261211-1347-23090RA98G-front-green.json': r => {
+      const m = r.metrics;
+      ok(r.label !== 'poor' && r.anchor !== 'sound', `real 13:47 green: pulse found by the camera (got ${r.label}, ${r.anchor || 'pulse'})`);
+      ok(near(m.hrPPG, 71, 3) && near(m.hrPCG, 71, 3), `real 13:47: HR camera ${m.hrPPG.toFixed(1)} / sound ${m.hrPCG.toFixed(1)} ~ 71`);
+      ok(near(m.delayMed, 156, 20) && m.delayIQR < 40, `real 13:47: S1->pulse ${m.delayMed.toFixed(0)} ~ 156, spread ${m.delayIQR.toFixed(0)}`);
+      ok(m.deficitN === 0, `real 13:47: no beats without pulse (got ${m.deficitN})`);
+    },
+    // same phone, green light, 2026-12-11 13:50: first "good" on a real recording; sound and camera agree on ~61/min
+    '20261211-1350-23090RA98G-front-green.json': r => {
+      const m = r.metrics;
+      ok(r.label === 'good', `real 13:50 green: good (got ${r.label} ${r.score})`);
+      ok(near(m.hrPPG, 61, 3) && near(m.hrPCG, m.hrPPG, 2), `real 13:50: HR camera ${m.hrPPG.toFixed(1)} / sound ${m.hrPCG.toFixed(1)}`);
+      ok(near(m.s1s2Med, 293, 15) && m.deficitN === 0, `real 13:50: S1-S2 ${m.s1s2Med.toFixed(0)}, beats without pulse ${m.deficitN}`);
+    },
   };
   for (const [file, check] of Object.entries(REAL)) {
     const p = path.join(dir, file);

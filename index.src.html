@@ -123,7 +123,7 @@ ol.steps{margin:0;padding-left:22px}ol.steps li{margin:0 0 8px;font-size:15px}
 </div>
 
 <div class="wrap">
-<header class="top"><div class="logo">Ürək<span>Nəbz</span></div><div class="ver">research prototype v0.4.9</div></header>
+<header class="top"><div class="logo">Ürək<span>Nəbz</span></div><div class="ver">research prototype v0.5.0</div></header>
 
 <section id="home" class="view on">
   <h1>Heart sounds + pulse wave</h1>
@@ -150,7 +150,7 @@ ol.steps{margin:0;padding-left:22px}ol.steps li{margin:0 0 8px;font-size:15px}
     <p class="hint">On: the camera stops adjusting its brightness when recording starts. Being tested; leave Off unless you are comparing.</p>
     <p class="lbl" style="margin-top:14px">5. Screen light colour (front camera)</p>
     <div class="seg" id="segLightH"><button data-v="white">White</button><button data-v="green">Green</button></div>
-    <p class="hint">Green is being tested: in the first comparison the pulse wave was much cleaner with green light.</p>
+    <p class="hint">Green is recommended: on real recordings the camera found the pulse by itself only with green light.</p>
   </div>
 
   <div class="card">
@@ -381,7 +381,7 @@ textarea.out{width:100%;height:160px;font:12px/1.4 ui-monospace,Consolas,monospa
 (() => {
 'use strict';
 const $ = s => document.querySelector(s);
-const APP_VER = '0.4.9';
+const APP_VER = '0.5.0';
 const views = ['home', 'rec', 'res', 'hist', 'diag', 'tset', 'tres', 'stage'];
 function show(id) { if (id !== 'diag' && D) stopDiag(); for (const v of views) $('#' + v).classList.toggle('on', v === id); if (id !== 'rec') window.scrollTo(0, 0); }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -401,7 +401,7 @@ const store = {
 
 // ---------- settings ----------
 let TEST = null; // technical-test context (volunteer code etc.) while test mode is active
-const set = Object.assign({ grip: 'A', cam: 'front', dur: 20, lockExp: false, light: 'white' }, store.get('urek.set', {}));
+const set = Object.assign({ grip: 'A', cam: 'front', dur: 20, lockExp: false, light: 'green' }, store.get('urek.set', {}));
 const painters = [];
 function bindSeg(id, key, conv = x => x, obj = set, onChange) {
   const el = $(id);
@@ -427,7 +427,7 @@ function renderHow() {
     ? 'Press the bottom edge of the phone (the microphone) gently against bare skin below the left nipple, over the cardiac apex (5th intercostal space, midclavicular line).'
     : 'While reclining, lay the phone screen-up on the left side of your chest. Don’t press it with your hand.');
   s.push(set.cam === 'front'
-    ? 'Place the pad of your index finger on the front camera: cover it fully but don’t press. The screen will provide white light.'
+    ? 'Place the pad of your index finger on the front camera: cover it fully but don’t press. The bright area of the screen lights it.'
     : 'Cover both the rear camera and the flashlight with your fingertip; don’t press.');
   s.push('Recording starts after 3 short beeps. Breathe normally and stay still. A double beep marks the end.');
   $('#howTo').innerHTML = s.map(x => `<li>${x}</li>`).join('');
@@ -927,7 +927,7 @@ function diagStats(d) {
 // 10-second check, guided like a real measurement: full-screen light, starts by itself once the
 // finger has covered the camera for 2 s, then 3 beeps and 10 s of data for the report
 const CHK_HOW = cam => [
-  cam === 'front' ? 'Hold the phone so the white area lights your finger. Put the pad of your index finger on the front camera (top edge of the screen) and cover it completely.'
+  cam === 'front' ? 'Hold the phone so the bright area of the screen lights your finger. Put the pad of your index finger on the front camera (top edge of the screen) and cover it completely.'
     : 'Cover both the rear camera and the flashlight with the pad of your index finger.',
   'Pressure: as light as when you scroll on a screen. Do not press: pressing squeezes the blood out of the fingertip and the pulse wave disappears.',
   'Press the bottom edge of the phone (the microphone) firmly against bare skin below the left nipple, and keep it there without sliding.',
