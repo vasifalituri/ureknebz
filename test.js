@@ -65,12 +65,21 @@ check('audio offset', { audioOffset: 120, seed: 11 }, 1);
   const REAL = {
     // founder's phone (23090RA98G), front camera + screen light, grip A, 2026-12-11. Clear S1/S2, weak pulse wave
     // (camera-only beat detection found 28 "beats" with 24% spread). Founder confirmed the rate against the wrist pulse.
-    'ureknebz-20261211-1011.json': r => {
+    '20261211-1011-23090RA98G-front.json': r => {
       const m = r.metrics;
       ok(r.label === 'fair' && r.anchor === 'sound', `real 2026-12-11 10:11: fair, sound-anchored (got ${r.label}, ${r.anchor || 'pulse'})`);
       ok(near(m.hrPCG, 83.5, 3) && near(m.hrPPG, m.hrPCG, 3), `real 2026-12-11 10:11: HR sound ${m.hrPCG.toFixed(1)} / camera ${m.hrPPG.toFixed(1)}`);
       ok(near(m.s1s2Med, 288, 15), `real 2026-12-11 10:11: S1-S2 ${m.s1s2Med.toFixed(0)} ~ 288`);
       ok(near(m.delayMed, 155, 25) && m.delayIQR < 50, `real 2026-12-11 10:11: S1->pulse ${m.delayMed.toFixed(0)} ~ 155, spread ${m.delayIQR.toFixed(0)} ms`);
+    },
+    // Samsung Galaxy A52 (SM-A525F), rear camera + flashlight, grip A, case removed, 2026-12-11. Clear S1/S2;
+    // red channel near saturation (239/255) with a pulse amplitude under 1 level, camera-only path fails (sqi 0.17).
+    '20261211-1112-SM-A525F-rear.json': r => {
+      const m = r.metrics;
+      ok(r.label === 'fair' && r.anchor === 'sound', `real A52 2026-12-11 11:12: fair, sound-anchored (got ${r.label}, ${r.anchor || 'pulse'})`);
+      ok(near(m.hrPCG, 71, 3) && near(m.hrPPG, m.hrPCG, 3), `real A52: HR sound ${m.hrPCG.toFixed(1)} / camera ${m.hrPPG.toFixed(1)}`);
+      ok(near(m.s1s2Med, 287, 15), `real A52: S1-S2 ${m.s1s2Med.toFixed(0)} ~ 287`);
+      ok(near(m.delayMed, 177, 25) && m.delayIQR < 50, `real A52: S1->pulse ${m.delayMed.toFixed(0)} ~ 177, spread ${m.delayIQR.toFixed(0)} ms`);
     },
   };
   for (const [file, check] of Object.entries(REAL)) {
