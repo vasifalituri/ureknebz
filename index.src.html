@@ -123,7 +123,7 @@ ol.steps{margin:0;padding-left:22px}ol.steps li{margin:0 0 8px;font-size:15px}
 </div>
 
 <div class="wrap">
-<header class="top"><div class="logo">Ürək<span>Nəbz</span></div><div class="ver">research prototype v0.4.2</div></header>
+<header class="top"><div class="logo">Ürək<span>Nəbz</span></div><div class="ver">research prototype v0.4.3</div></header>
 
 <section id="home" class="view on">
   <h1>Heart sounds + pulse wave</h1>
@@ -364,7 +364,7 @@ textarea.out{width:100%;height:160px;font:12px/1.4 ui-monospace,Consolas,monospa
 (() => {
 'use strict';
 const $ = s => document.querySelector(s);
-const APP_VER = '0.4.2';
+const APP_VER = '0.4.3';
 const views = ['home', 'rec', 'res', 'hist', 'diag', 'tset', 'tres', 'stage'];
 function show(id) { if (id !== 'diag' && D) stopDiag(); for (const v of views) $('#' + v).classList.toggle('on', v === id); if (id !== 'rec') window.scrollTo(0, 0); }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -810,7 +810,8 @@ function winStats(d, a, b) {
 }
 const peakWord = pk => pk < 3 ? 'flat' : pk < 6 ? 'weak' : 'clear peaks';
 function diagStats(d) {
-  const now = performance.now(), st = d.stats = winStats(d, now - 8000, now), f2 = winStats(d, now - 2000, now);
+  const now = performance.now(), st = d.stats = winStats(d, now - 8000, now), f2 = winStats(d, now - 2000, now), f6 = winStats(d, now - 6000, now);
+  st.patternStrength = f6.patternStrength; st.patternPeriodS = f6.patternPeriodS;
   st.fps = f2.fps; st.frameJitterMs = f2.frameJitterMs; st.redMean = f2.redMean; st.finger = !!d.finger;
   const pk = st.peaksAboveBgDb;
   $('#dPeak').innerHTML = Number.isFinite(pk) ? `${fmt(pk, 1)}<small>dB · ${peakWord(pk)}</small>` : '<small>collecting…</small>';
@@ -892,7 +893,10 @@ async function runCheck() {
   btn.disabled = false;
   if (!done) { if (D === d) box.innerHTML = '<p class="hint">Check cancelled.</p>'; return; }
   beep(d.ac, 660, 0.12); beep(d.ac, 990, 0.16, 0.18);
-  const st = d.check = winStats(d, a, performance.now());
+  const b = performance.now(), st = d.check = winStats(d, a, b);
+  const bb = d.band.filter(x => x.t >= a && x.t <= b), env = [];
+  for (let tt = a, j = 0; tt <= b && bb.length; tt += 50) { while (j < bb.length - 1 && bb[j + 1].t <= tt) j++; env.push(Math.round(bb[j].db * 10) / 10); }
+  st.trace = { bandDb20Hz: env, camera: d.red.filter(x => x.t >= a && x.t <= b).map(x => [Math.round(x.t - a), Math.round(x.r * 100) / 100, Math.round(x.g * 100) / 100]) };
   st.at = new Date().toISOString(); st.fingerWaitS = Math.round((a - w0) / 100) / 10 - 3; st.startedWithoutFinger = noFinger;
   const pk = st.peaksAboveBgDb, rh = st.patternStrength >= 0.3, fsh = st.fingerShare;
   const tips = [];
@@ -1042,7 +1046,7 @@ function diagReport() {
   if (!d) return null;
   const r2 = v => Number.isFinite(v) ? Math.round(v * 100) / 100 : null;
   const pack = st => ({
-    windowS: st.windowS, at: st.at, fingerWaitS: st.fingerWaitS, startedWithoutFinger: st.startedWithoutFinger,
+    windowS: st.windowS, at: st.at, fingerWaitS: st.fingerWaitS, startedWithoutFinger: st.startedWithoutFinger, trace: st.trace,
     band20to150: { medianDb: r2(st.bandMedianDb), p95Db: r2(st.bandP95Db), peaksAboveBackgroundDb: r2(st.peaksAboveBgDb), patternPeriodS: r2(st.patternPeriodS), patternStrength: r2(st.patternStrength) },
     avgLevelDb: { below20: r2(st.levelSubDb), band20to150: r2(st.levelBandDb), band150to500: r2(st.level150to500Db) },
     camera: { fps: r2(st.fps), frameJitterMs: r2(st.frameJitterMs), redMean: r2(st.redMean), greenMean: r2(st.greenMean), imageSpread: r2(st.imageSpread), fingerShare: r2(st.fingerShare), pulseAmp: r2(st.pulseAmp), redClipShare: r2(st.redClipShare) },
@@ -1061,7 +1065,7 @@ function diagReport() {
 async function copyReport() {
   const rep = diagReport();
   if (!rep) return;
-  const txt = JSON.stringify(rep, null, 2);
+  const txt = JSON.stringify(rep, (k, v) => k === 'trace' ? JSON.stringify(v) : v, 2); // raw traces stay on one line
   let ok = false;
   try { await navigator.clipboard.writeText(txt); ok = true; } catch (e) { }
   $('#dCopyMsg').innerHTML = ok ? '<p class="ok-msg">Report copied. Paste it into a message or a note.</p>'

@@ -1,0 +1,29 @@
+{
+  "app": "UrekNebz", "kind": "diagnostics", "appVersion": "0.4.2", "created": "2026-12-11T07:03:24.724Z",
+  "userAgent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36",
+  "model": "SM-A525F", "secureContext": true,
+  "microphone": {
+    "requested": { "echoCancellation": false, "noiseSuppression": false, "autoGainControl": false, "channelCount": 1 },
+    "applied": { "sampleRate": 48000, "sampleSize": 16, "channelCount": 1, "echoCancellation": false, "noiseSuppression": false, "autoGainControl": false, "latency": 0.04 },
+    "label": "По умолчанию", "audioContextRate": 48000, "baseLatency": 0.004, "audioWorklet": true
+  },
+  "camera": {
+    "which": "rear", "applied": { "width": 240, "height": 320, "frameRate": 30, "facingMode": "environment", "torch": true, "resizeMode": "none" },
+    "label": "camera 0, facing back", "torchAvailable": true, "torchOn": true, "requestVideoFrameCallback": true
+  },
+  "timestampSource": "camera capture time",
+  "devices": ["audio: По умолчанию", "audio: Speakerphone", "audio: Headset earpiece", "video: camera 1, facing front", "video: camera 3, facing front", "video: camera 2, facing back", "video: camera 0, facing back"],
+  "check10s": {
+    "windowS": 10.1, "at": "2026-12-11T07:03:20.444Z", "fingerWaitS": 2.1, "startedWithoutFinger": false,
+    "band20to150": { "medianDb": -52.85, "p95Db": -33.41, "peaksAboveBackgroundDb": 19.43, "patternPeriodS": 0.84, "patternStrength": 0.64 },
+    "avgLevelDb": { "below20": -84.34, "band20to150": -54.45, "band150to500": -73.24 },
+    "camera": { "fps": 29.89, "frameJitterMs": 3.38, "redMean": 240.14, "greenMean": 0, "imageSpread": 8.04, "fingerShare": 1, "pulseAmp": 0.21, "redClipShare": 0 }
+  },
+  "last10s": {
+    "windowS": 10,
+    "band20to150": { "medianDb": -56.62, "p95Db": -29.08, "peaksAboveBackgroundDb": 27.54, "patternPeriodS": 0.34, "patternStrength": 0.28 },
+    "avgLevelDb": { "below20": -77.97, "band20to150": -43.52, "band150to500": -41.35 },
+    "camera": { "fps": 29.91, "frameJitterMs": 3.44, "redMean": 207.42, "greenMean": 28.22, "imageSpread": 23.03, "fingerShare": 0.77, "pulseAmp": 7.8, "redClipShare": 0 }
+  },
+  "_note": "Samsung Galaxy A52, rear camera + flashlight, case removed, microphone hole against the skin. Heart-sound band now clear (19 dB peaks, rhythm strength 0.64 every 0.84 s, 20-150 Hz 19 dB above 150-500 Hz). Pulse amplitude only 0.21 of 255 with red at 240 and green 0. Founder reports the live 'regular peaks' indicator sometimes does not find the rhythm."
+}
