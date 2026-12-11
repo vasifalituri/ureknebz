@@ -1,0 +1,28 @@
+{
+  "app": "UrekNebz", "kind": "diagnostics", "appVersion": "0.3.3", "created": "2026-12-11T05:57:42.368Z",
+  "userAgent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36",
+  "model": "23090RA98G", "secureContext": true,
+  "microphone": {
+    "requested": { "echoCancellation": false, "noiseSuppression": false, "autoGainControl": false, "channelCount": 1 },
+    "applied": { "sampleRate": 48000, "sampleSize": 16, "channelCount": 1, "echoCancellation": false, "noiseSuppression": false, "autoGainControl": false, "latency": 0.04 },
+    "label": "Default", "audioContextRate": 48000, "baseLatency": 0.005333333333333333, "audioWorklet": true
+  },
+  "camera": {
+    "which": "front", "applied": { "width": 240, "height": 320, "frameRate": 30, "facingMode": "user", "resizeMode": "none" },
+    "label": "camera 1, facing front", "torchAvailable": false, "torchOn": false, "requestVideoFrameCallback": true
+  },
+  "timestampSource": "camera capture time",
+  "check10s": {
+    "windowS": 10.1, "at": "2026-12-11T05:57:04.378Z", "fingerWaitS": 7.3, "startedWithoutFinger": false,
+    "band20to150": { "medianDb": -60.17, "p95Db": -32.27, "peaksAboveBackgroundDb": 27.9, "patternPeriodS": 0.76, "patternStrength": 0.57 },
+    "avgLevelDb": { "below20": -84.49, "band20to150": -56.85, "band150to500": -61.63 },
+    "camera": { "fps": 24.98, "frameJitterMs": 3.55, "redMean": 182.41, "greenMean": 119.35, "imageSpread": 3.59, "fingerShare": 1 }
+  },
+  "last10s": {
+    "windowS": 10,
+    "band20to150": { "medianDb": -47.98, "p95Db": -37.71, "peaksAboveBackgroundDb": 10.27, "patternPeriodS": 0.44, "patternStrength": 0.23 },
+    "avgLevelDb": { "below20": -112.43, "band20to150": -56.97, "band150to500": -47.3 },
+    "camera": { "fps": 29.84, "frameJitterMs": 4.74, "redMean": 177.84, "greenMean": 168.7, "imageSpread": 12.56, "fingerShare": 0 }
+  },
+  "_note": "First correctly positioned guided check on the founder's phone: regular 20-150 Hz peaks every 0.76 s (strength 0.57), finger on camera 100% of frames, camera at 25 fps with the finger on it. last10s is after the check (finger removed)."
+}
