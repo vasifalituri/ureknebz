@@ -69,8 +69,38 @@ ol.steps{margin:0;padding-left:22px}ol.steps li{margin:0 0 8px;font-size:15px}
   <video id="vid" playsinline muted autoplay></video>
 </div>
 
+<style>
+#stage{position:fixed;inset:0;background:#FFFFFF;z-index:20;overflow:hidden;padding:max(10px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
+#stage.on{display:flex;flex-direction:column;gap:8px}
+.stTop{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.stTop .banner,.stTop .badge{margin:0;font-size:clamp(15px,2.4vw,22px)}
+.stTop .sp{flex:1}
+.stBtn{min-height:44px;border:1.5px solid var(--line);background:#FBFAF7;border-radius:12px;font:inherit;font-size:16px;font-weight:700;padding:6px 16px;cursor:pointer;color:var(--ink)}
+.stNums{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.stNum{border:1px solid var(--line);border-radius:14px;padding:6px 14px}
+.stNum .k{font-size:clamp(13px,2vw,20px);font-weight:700;color:var(--soft)}
+.stNum .v{font-size:clamp(34px,10vh,104px);font-weight:800;letter-spacing:-1px;line-height:1.05;white-space:nowrap}
+.stNum .v small{font-size:.32em;font-weight:700;color:var(--soft);margin-left:4px;letter-spacing:0}
+.stNum.red .v{color:var(--red)}.stNum.blue .v{color:var(--blue)}
+.stPoor{font-size:clamp(24px,6vh,56px);font-weight:800;color:#7A1A1F;padding:10px 4px}
+#stCv{flex:1;min-height:120px;width:100%;display:block}
+.stBar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.stBar .disc{margin:0;padding:0;border:0;flex:1;text-align:right}
+#stRotate{display:none;font-size:14px;color:var(--soft)}
+@media (orientation:portrait){#stRotate{display:block}.stNums{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.offl{font-size:13px;color:var(--soft);text-align:center;margin:4px 0 0}
+.offl.ok{color:var(--green);font-weight:700}
+.banner.ref{background:#E6F2EA;color:#1E5A37;border:1px solid #B9DCC6}
+</style>
+<div id="stage" class="view" aria-label="Big view for projector">
+  <div class="stTop"><div id="stBanner"></div><div id="stBadge"></div><div class="sp"></div><button class="stBtn" id="bStExit">Exit big view</button></div>
+  <div id="stNums"></div>
+  <canvas id="stCv" aria-label="Recording: heart sounds on top, pulse wave below"></canvas>
+  <div class="stBar"><button class="stBtn" id="bStPrev" aria-label="Earlier">◀</button><button class="stBtn" id="bStNext" aria-label="Later">▶</button><button class="stBtn" id="bStMode">Average heart cycle</button><button class="stBtn" id="bStPlay">Listen</button><span id="stRotate">Turn the phone sideways for the largest view.</span><p class="disc">Research prototype · does not diagnose · S1→pulse is relative to this phone</p></div>
+</div>
+
 <div class="wrap">
-<header class="top"><div class="logo">Ürək<span>Nəbz</span></div><div class="ver">research prototype v0.2</div></header>
+<header class="top"><div class="logo">Ürək<span>Nəbz</span></div><div class="ver">research prototype v0.3</div></header>
 
 <section id="home" class="view on">
   <h1>Heart sounds + pulse wave</h1>
@@ -100,6 +130,7 @@ ol.steps{margin:0;padding-left:22px}ol.steps li{margin:0 0 8px;font-size:15px}
   </div>
 
   <button class="btn main" id="bStart">Start measurement</button>
+  <button class="btn sec" id="bRefOpen" hidden>Open reference recording</button>
   <div class="row2">
     <button class="btn sec" id="bDemo">Demo (simulation)</button>
     <button class="btn sec" id="bOpen">Open recording (.json)</button>
@@ -111,6 +142,7 @@ ol.steps{margin:0;padding-left:22px}ol.steps li{margin:0 0 8px;font-size:15px}
   </div>
   <input type="file" id="fileIn" accept=".json,application/json" hidden>
   <div id="homeErr"></div>
+  <p class="offl" id="offline"></p>
   <p class="disc">Research prototype. Not a medical device and does not diagnose. If you have chest pain, severe shortness of breath or fainting, call <b>103</b> or <b>112</b> (Azerbaijan) right away.</p>
 </section>
 
@@ -162,6 +194,11 @@ table.cmp td.num{text-align:right;white-space:nowrap}
     <button class="btn sec" id="bPlay">Listen</button>
     <button class="btn sec" id="bPlay2">Listen ×2 (for phone speaker)</button>
   </div>
+  <div class="row2" style="margin-top:10px">
+    <button class="btn sec" id="bBig">Big view (projector)</button>
+    <button class="btn sec" id="bRef">Set as reference recording</button>
+  </div>
+  <div id="refMsg"></div>
   <div class="row2" style="margin-top:10px">
     <button class="btn sec" id="bSave">Save recording (.json)</button>
     <button class="btn sec" id="bPng">Report (PNG)</button>
@@ -757,8 +794,8 @@ if (typeof module !== 'undefined') module.exports = DSP;
 (() => {
 'use strict';
 const $ = s => document.querySelector(s);
-const APP_VER = '0.2';
-const views = ['home', 'rec', 'res', 'hist', 'diag', 'tset', 'tres'];
+const APP_VER = '0.3';
+const views = ['home', 'rec', 'res', 'hist', 'diag', 'tset', 'tres', 'stage'];
 function show(id) { if (id !== 'diag' && D) stopDiag(); for (const v of views) $('#' + v).classList.toggle('on', v === id); if (id !== 'rec') window.scrollTo(0, 0); }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const fmt = (v, d = 0) => Number.isFinite(v) ? v.toFixed(d) : '—';
@@ -1425,6 +1462,7 @@ function openResult(raw) {
   if (isTest) logTest(raw, R);
   $('#resBanner').innerHTML = isTest ? `<div class="banner test">TECHNICAL TEST · ${esc(TEST.code)} · age ${esc(TEST.age)} · grip ${esc(raw.mode)} · ${esc(raw.cam)} camera · <span id="resLogMsg">saving to test log…</span></div>`
     : raw.kind === 'sim' ? '<div class="banner sim">SIMULATION: not a real measurement, synthetic data for demonstration.</div>'
+    : raw.kind === 'ref' ? `<div class="banner ref">Reference recording, made on ${esc(new Date(raw.created).toLocaleString('en-GB'))}: a real earlier measurement</div>`
     : raw.kind === 'file' ? `<div class="banner file">Recording opened from file: ${esc(new Date(raw.created).toLocaleString('en-GB'))}</div>` : '';
   const lab = { good: 'Signal quality: good', fair: 'Signal quality: fair', poor: 'Weak signal: please measure again' }[R.label];
   $('#resBadge').innerHTML = `<div class="badge ${R.label}"><span class="dot"></span><span>${lab} (${R.score}/100)</span></div>`;
@@ -1451,6 +1489,8 @@ function openResult(raw) {
   $('#tipsBox').innerHTML = R.tips.length ? `<div class="card"><h3>For the next measurement</h3><ul class="tips">${R.tips.map(t => `<li>${TIPS[t] || t}</li>`).join('')}</ul></div>` : '';
   $('#baseBox').style.display = poor || isTest ? 'none' : '';
   if (!poor && !isTest) renderBaseline();
+  $('#bRef').style.display = raw.kind === 'sim' || raw.kind === 'ref' ? 'none' : '';
+  $('#refMsg').innerHTML = '';
   if (isTest) $('#resTest').innerHTML = `<div class="row2"><button class="btn sec" id="bTNextR">Next volunteer</button><button class="btn sec" id="bTResR">Test results</button></div>`;
   if (isTest) { $('#bTNextR').onclick = () => { TS.code = nextCode(); TS.age = ''; store.set('urek.testset', TS); openTestSetup(); }; $('#bTResR').onclick = () => { TEST = null; openTestResults(); }; }
 }
@@ -1461,7 +1501,7 @@ function drawMain() {
   drawRecording(d.c, 0, 0, d.w, d.h, R, t0, t1);
 }
 $('#winR').addEventListener('input', drawMain);
-let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if ($('#res').classList.contains('on')) { drawMain(); if (R && R.ens && R.timing) { const d = prepCanvas($('#ensCv'), 190); drawEnsemble(d.c, 0, 0, d.w, d.h, R); } } if ($('#hist').classList.contains('on')) renderHist(); }, 150); });
+let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if ($('#res').classList.contains('on')) { drawMain(); if (R && R.ens && R.timing) { const d = prepCanvas($('#ensCv'), 190); drawEnsemble(d.c, 0, 0, d.w, d.h, R); } } if ($('#hist').classList.contains('on')) renderHist(); if ($('#stage').classList.contains('on')) drawStage(); }, 150); });
 
 function baselineFor(grip, cam, excludeLast) {
   let h = store.get('urek.hist', []).filter(x => x.grip === grip && x.cam === cam);
@@ -1514,6 +1554,7 @@ function reportCanvas() {
   c.fillStyle = C.soft; c.font = `500 26px ${F}`; c.fillText('Measurement report · ' + new Date(RAW.created).toLocaleString('en-GB'), 60, 140);
   let y = 180;
   if (RAW.kind === 'sim') { c.fillStyle = '#6B4300'; c.font = `700 26px ${F}`; c.fillText('SIMULATION: not a real measurement', 60, y + 10); y += 40; }
+  if (RAW.kind === 'ref') { c.fillStyle = '#1E5A37'; c.font = `700 26px ${F}`; c.fillText('Reference recording (real earlier measurement)', 60, y + 10); y += 40; }
   const qcol = { good: C.acc, fair: '#A86A12', poor: C.red }[R.label];
   c.fillStyle = qcol; c.font = `700 30px ${F}`; c.fillText({ good: 'Signal quality: good', fair: 'Signal quality: fair', poor: 'Weak signal' }[R.label] + ` (${R.score}/100)`, 60, y + 20);
   y += 60;
@@ -1692,6 +1733,85 @@ $('#bTGo').onclick = startTest;
 $('#bTRes').onclick = openTestResults;
 $('#bTBack').onclick = () => show('home');
 $('#bTResBack').onclick = openTestSetup;
+
+// ---------- reference recording (for the stage) ----------
+async function refInfo() { try { return await idb.get('kv', 'refMeta'); } catch (e) { return null; } }
+async function paintRefButton() {
+  const m = await refInfo(), b = $('#bRefOpen');
+  b.hidden = !m;
+  if (m) b.textContent = `Open reference recording (${new Date(m.created).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}, ${m.label})`;
+}
+$('#bRef').onclick = async () => {
+  if (!RAW || RAW.kind === 'sim') return;
+  const old = await refInfo();
+  if (old && !confirm('Replace the current reference recording?')) return;
+  try {
+    await idb.put('kv', 'ref', DSP.serialize(RAW));
+    await idb.put('kv', 'refMeta', { created: RAW.created, label: R.label, score: R.score });
+    try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) { }
+    $('#refMsg').innerHTML = '<p class="ok-msg">Saved as reference recording. Open it from the home screen with one tap.</p>';
+  } catch (e) { $('#refMsg').innerHTML = '<p class="err">Could not save the reference recording on this phone.</p>'; }
+  paintRefButton();
+};
+$('#bRefOpen').onclick = async () => {
+  try {
+    const txt = await idb.get('kv', 'ref'); if (!txt) throw 0;
+    const raw = DSP.deserialize(txt); if (raw.kind !== 'sim') raw.kind = 'ref';
+    TEST = null; openResult(raw);
+  } catch (e) { homeErr('The reference recording could not be opened.'); paintRefButton(); }
+};
+paintRefButton();
+
+// ---------- big view for a projector / screen mirroring ----------
+const ST = { mode: 'rec', t0: 0 };
+function openStage() {
+  if (!R) return;
+  ST.mode = 'rec'; ST.t0 = Number($('#winR').value) * 1000;
+  show('stage');
+  try { document.documentElement.requestFullscreen && document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => { })).catch(() => { }); } catch (e) { }
+  $('#stBanner').innerHTML = $('#resBanner').innerHTML;
+  $('#stBadge').innerHTML = $('#resBadge').innerHTML;
+  const m = R.metrics, n = (k, v, u, cls) => `<div class="stNum ${cls || ''}"><div class="k">${k}</div><div class="v">${v}<small>${u}</small></div></div>`;
+  $('#stNums').innerHTML = R.label === 'poor' ? '<div class="stPoor">Weak signal: no numbers. Please measure again.</div>'
+    : `<div class="stNums">${n('Pulse (camera)', fmt(m.hrPPG), 'bpm', 'blue')}${n('Heartbeat (sound)', fmt(m.hrPCG), 'bpm', 'red')}${n('S1 → pulse', fmt(m.delayMed), 'ms')}${n('Systole S1–S2', fmt(m.s1s2Med), 'ms')}</div>`;
+  $('#bStMode').style.display = R.ens && R.timing && R.label !== 'poor' ? '' : 'none';
+  paintStageBtns(); requestAnimationFrame(drawStage);
+}
+function stageWin() { return Math.min(6000, R._dur * 1000); }
+function paintStageBtns() {
+  const rec = ST.mode === 'rec';
+  $('#bStMode').textContent = rec ? 'Average heart cycle' : 'Recording';
+  $('#bStPrev').style.display = $('#bStNext').style.display = rec ? '' : 'none';
+}
+function drawStage() {
+  if (!R || !$('#stage').classList.contains('on')) return;
+  const cv = $('#stCv'), h = Math.max(120, cv.clientHeight), d = prepCanvas(cv, h);
+  const fp = Math.round(Math.max(14, Math.min(22, h / 18)));
+  if (ST.mode === 'rec') drawRecording(d.c, 0, 0, d.w, d.h, R, ST.t0, ST.t0 + stageWin(), fp);
+  else drawEnsemble(d.c, 0, 0, d.w, d.h, R, fp);
+}
+function stageStep(dir) {
+  const maxT = Math.max(0, R._dur * 1000 - stageWin());
+  ST.t0 = Math.max(0, Math.min(maxT, ST.t0 + dir * stageWin() * 0.75)); drawStage();
+}
+async function closeStage() {
+  try { screen.orientation && screen.orientation.unlock && screen.orientation.unlock(); } catch (e) { }
+  try { if (document.fullscreenElement) await document.exitFullscreen(); } catch (e) { }
+  show('res'); drawMain();
+}
+$('#bBig').onclick = openStage;
+$('#bStExit').onclick = closeStage;
+$('#bStPrev').onclick = () => stageStep(-1);
+$('#bStNext').onclick = () => stageStep(1);
+$('#bStMode').onclick = () => { ST.mode = ST.mode === 'rec' ? 'ens' : 'rec'; paintStageBtns(); drawStage(); };
+$('#bStPlay').onclick = () => play(1);
+document.addEventListener('fullscreenchange', () => { if ($('#stage').classList.contains('on')) setTimeout(drawStage, 100); });
+
+// ---------- offline: service worker caches the app after the first visit ----------
+function paintOffline(ok) { const el = $('#offline'); el.className = 'offl' + (ok ? ' ok' : ''); el.textContent = ok ? 'Works offline: ready' : 'Works offline: not yet (open once with internet)'; }
+if ('serviceWorker' in navigator && window.isSecureContext) {
+  navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(() => caches.match('index.html').then(r => paintOffline(!!r))).catch(() => paintOffline(false));
+} else paintOffline(false);
 
 // ---------- history ----------
 function renderHist() {

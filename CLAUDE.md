@@ -11,7 +11,8 @@ Target use case: home monitoring after discharge for heart failure.
 ## Files
 - `dsp.js`: signal processing. No dependencies; runs in the browser and in Node.
 - `index.src.html`: the interface. The build inlines `dsp.js` at the `/*DSP_INLINE*/` marker.
-- `build.mjs` builds `index.html`: one static file, which is what gets published.
+- `build.mjs` builds `index.html` (one static file, which is what gets published) and `sw.js`, the service worker that caches the app for offline use (its cache name is a hash of `index.html`).
+- Storage on the phone: `localStorage` (settings, personal history `urek.hist`, technical-test log `urek.test`), IndexedDB `ureknebz` (`recs`: test recordings, `kv`: reference recording).
 - `test.js`: regression tests on simulated data with a known answer (exit code 1 on failure).
 
 ## Commands
