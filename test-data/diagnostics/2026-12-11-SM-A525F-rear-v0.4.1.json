@@ -1,0 +1,28 @@
+{
+  "app": "UrekNebz", "kind": "diagnostics", "appVersion": "0.4.1", "created": "2026-12-11T06:50:30.628Z",
+  "userAgent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36",
+  "model": "SM-A525F", "secureContext": true,
+  "microphone": {
+    "requested": { "echoCancellation": false, "noiseSuppression": false, "autoGainControl": false, "channelCount": 1 },
+    "applied": { "sampleRate": 48000, "sampleSize": 16, "channelCount": 1, "echoCancellation": false, "noiseSuppression": false, "autoGainControl": false, "latency": 0.04 },
+    "label": "По умолчанию", "audioContextRate": 48000, "baseLatency": 0.004, "audioWorklet": true
+  },
+  "camera": {
+    "which": "rear", "applied": { "width": 240, "height": 320, "frameRate": 30, "facingMode": "environment", "torch": true, "resizeMode": "none" },
+    "label": "camera 0, facing back", "torchAvailable": true, "torchOn": true, "requestVideoFrameCallback": true
+  },
+  "timestampSource": "camera capture time",
+  "check10s": {
+    "windowS": 10.2, "at": "2026-12-11T06:50:26.157Z", "fingerWaitS": 2.1, "startedWithoutFinger": false,
+    "band20to150": { "medianDb": -54.22, "p95Db": -42.99, "peaksAboveBackgroundDb": 11.23, "patternPeriodS": 0.64, "patternStrength": 0.34 },
+    "avgLevelDb": { "below20": -98.35, "band20to150": -62.15, "band150to500": -63.26 },
+    "camera": { "fps": 30, "frameJitterMs": 2.66, "redMean": 243.79, "greenMean": 0, "imageSpread": 7.46, "fingerShare": 1 }
+  },
+  "last10s": {
+    "windowS": 10,
+    "band20to150": { "medianDb": -55.01, "p95Db": -31.42, "peaksAboveBackgroundDb": 23.59, "patternPeriodS": 0.62, "patternStrength": 0.13 },
+    "avgLevelDb": { "below20": -92.34, "band20to150": -47.19, "band150to500": -50.74 },
+    "camera": { "fps": 30, "frameJitterMs": 2.72, "redMean": 197.04, "greenMean": 43.46, "imageSpread": 17.99, "fingerShare": 0.62 }
+  },
+  "_note": "Samsung Galaxy A52, rear camera + flashlight. Camera excellent (30 fps, torch on, finger 100%) but red close to saturation (244/255, green 0). Heart-sound band weaker than on 23090RA98G (11 dB peaks vs 28 dB, rhythm strength 0.34 vs 0.57); founder also felt the A52 microphone is weaker."
+}

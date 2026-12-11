@@ -123,7 +123,7 @@ ol.steps{margin:0;padding-left:22px}ol.steps li{margin:0 0 8px;font-size:15px}
 </div>
 
 <div class="wrap">
-<header class="top"><div class="logo">Ürək<span>Nəbz</span></div><div class="ver">research prototype v0.4.1</div></header>
+<header class="top"><div class="logo">Ürək<span>Nəbz</span></div><div class="ver">research prototype v0.4.2</div></header>
 
 <section id="home" class="view on">
   <h1>Heart sounds + pulse wave</h1>
@@ -364,7 +364,7 @@ textarea.out{width:100%;height:160px;font:12px/1.4 ui-monospace,Consolas,monospa
 (() => {
 'use strict';
 const $ = s => document.querySelector(s);
-const APP_VER = '0.4.1';
+const APP_VER = '0.4.2';
 const views = ['home', 'rec', 'res', 'hist', 'diag', 'tset', 'tres', 'stage'];
 function show(id) { if (id !== 'diag' && D) stopDiag(); for (const v of views) $('#' + v).classList.toggle('on', v === id); if (id !== 'rec') window.scrollTo(0, 0); }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -749,6 +749,7 @@ async function startDiagInner() {
   $('#bDiagGo').textContent = 'Restart diagnostics';
   $('#dCheck').innerHTML = ''; $('#bDiagCheck').disabled = false;
   renderDiagTables(); renderLenses();
+  navigator.mediaDevices.enumerateDevices().then(l => { d.devices = l.filter(x => x.kind !== 'audiooutput').map(x => x.kind.replace('input', '') + ': ' + x.label); }).catch(() => { });
   let lastStats = 0;
   const loop = () => {
     if (!d.live) return;
@@ -778,6 +779,9 @@ function winStats(d, a, b) {
     st.fps = (rf.length - 1) * 1000 / (rf[rf.length - 1].t - rf[0].t); st.frameJitterMs = DSP.std(iv);
     st.redMean = DSP.mean(rf.map(x => x.r)); st.greenMean = DSP.mean(rf.map(x => x.g)); st.imageSpread = DSP.mean(rf.map(x => x.sd));
     st.fingerShare = rf.filter(x => x.finger).length / rf.length;
+    // pulse amplitude: red level minus its 1-s running mean; share of nearly saturated frames
+    const ac = rf.map(x => { let sm = 0, k = 0; for (const y of rf) if (Math.abs(y.t - x.t) <= 500) { sm += y.r; k++; } return x.r - sm / k; });
+    st.pulseAmp = DSP.std(ac); st.redClipShare = rf.filter(x => x.r >= 250).length / rf.length;
   }
   const lv = d.lv.filter(x => x.t >= a && x.t <= b);
   if (lv.length > 5) {
@@ -1041,7 +1045,7 @@ function diagReport() {
     windowS: st.windowS, at: st.at, fingerWaitS: st.fingerWaitS, startedWithoutFinger: st.startedWithoutFinger,
     band20to150: { medianDb: r2(st.bandMedianDb), p95Db: r2(st.bandP95Db), peaksAboveBackgroundDb: r2(st.peaksAboveBgDb), patternPeriodS: r2(st.patternPeriodS), patternStrength: r2(st.patternStrength) },
     avgLevelDb: { below20: r2(st.levelSubDb), band20to150: r2(st.levelBandDb), band150to500: r2(st.level150to500Db) },
-    camera: { fps: r2(st.fps), frameJitterMs: r2(st.frameJitterMs), redMean: r2(st.redMean), greenMean: r2(st.greenMean), imageSpread: r2(st.imageSpread), fingerShare: r2(st.fingerShare) },
+    camera: { fps: r2(st.fps), frameJitterMs: r2(st.frameJitterMs), redMean: r2(st.redMean), greenMean: r2(st.greenMean), imageSpread: r2(st.imageSpread), fingerShare: r2(st.fingerShare), pulseAmp: r2(st.pulseAmp), redClipShare: r2(st.redClipShare) },
   });
   return {
     app: 'UrekNebz', kind: 'diagnostics', appVersion: APP_VER, created: new Date().toISOString(),
@@ -1049,6 +1053,7 @@ function diagReport() {
     microphone: { requested: AUDIO_REQ, applied: d.info.audio, label: d.info.audioLabel, audioContextRate: d.ac.sampleRate, baseLatency: d.ac.baseLatency ?? null, audioWorklet: d.worklet },
     camera: { which: d.cam, applied: d.info.video, label: d.info.videoLabel, torchAvailable: d.info.torchAvailable, torchOn: d.torch, requestVideoFrameCallback: 'requestVideoFrameCallback' in HTMLVideoElement.prototype },
     timestampSource: d.tsSource || null,
+    devices: d.devices || null,
     check10s: d.check ? pack(d.check) : null,
     last10s: pack(winStats(d, performance.now() - 10000, performance.now())),
   };
