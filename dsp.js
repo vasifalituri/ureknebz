@@ -567,7 +567,7 @@ const DSP = (() => {
     return JSON.stringify({
       app: 'UrekNebz', v: 1, kind: raw.kind, created: raw.created, mode: raw.mode, cam: raw.cam, device: raw.device || '', meta: raw.meta || null,
       pcg: { fs: raw.pcg.fs, t0: raw.pcg.t0, scale: sc, i16: toB64(new Uint8Array(i16.buffer)) },
-      ppg: { t: r2(raw.ppg.t), r: r2(raw.ppg.r), g: r2(raw.ppg.g) },
+      ppg: { t: r2(raw.ppg.t), r: r2(raw.ppg.r), g: r2(raw.ppg.g), grid: raw.ppg.grid ? raw.ppg.grid.map(x => x ? r2(x) : null) : undefined },
       acc: raw.acc ? { t: r2(raw.acc.t), z: Array.from(raw.acc.z || [], v => Math.round(v * 1e5) / 1e5) } : null,
     });
   }

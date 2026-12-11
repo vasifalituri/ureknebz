@@ -123,7 +123,7 @@ ol.steps{margin:0;padding-left:22px}ol.steps li{margin:0 0 8px;font-size:15px}
 </div>
 
 <div class="wrap">
-<header class="top"><div class="logo">Ürək<span>Nəbz</span></div><div class="ver">research prototype v0.4.6</div></header>
+<header class="top"><div class="logo">Ürək<span>Nəbz</span></div><div class="ver">research prototype v0.4.7</div></header>
 
 <section id="home" class="view on">
   <h1>Heart sounds + pulse wave</h1>
@@ -373,7 +373,7 @@ textarea.out{width:100%;height:160px;font:12px/1.4 ui-monospace,Consolas,monospa
 (() => {
 'use strict';
 const $ = s => document.querySelector(s);
-const APP_VER = '0.4.6';
+const APP_VER = '0.4.7';
 const views = ['home', 'rec', 'res', 'hist', 'diag', 'tset', 'tres', 'stage'];
 function show(id) { if (id !== 'diag' && D) stopDiag(); for (const v of views) $('#' + v).classList.toggle('on', v === id); if (id !== 'rec') window.scrollTo(0, 0); }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -487,6 +487,80 @@ function sampleFrame(cx, v) {
   const sd = Math.sqrt(Math.max(0, rr / n - r * r));
   return { r, g, sd, finger: r > 35 && r > 1.25 * g && sd < 35 };
 }
+// ---------- pulse map (experiment) ----------
+// The measurement uses the mean of the image centre, drawn at 40x30. Here the whole camera image is
+// averaged at full resolution in a 4x4 grid, to see where on the fingertip the pulse is strongest.
+// Recorded alongside the measurement (ppg.grid); the analysis does not use it yet.
+function frameGrid(gc, v) {
+  const W = v.videoWidth, H = v.videoHeight;
+  if (!W || !H) return null;
+  const k = Math.min(1, 320 / Math.max(W, H)), w = Math.round(W * k), h = Math.round(H * k), cv = gc.canvas;
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  gc.drawImage(v, 0, 0, w, h);
+  const d = gc.getImageData(0, 0, w, h).data, R = new Float64Array(16), G = new Float64Array(16), N = new Float64Array(16);
+  for (let y = 0; y < h; y++) {
+    const gy = Math.min(3, Math.floor(y * 4 / h)) * 4;
+    for (let x = 0; x < w; x++) { const c = gy + Math.min(3, Math.floor(x * 4 / w)), i = (y * w + x) * 4; R[c] += d[i]; G[c] += d[i + 1]; N[c]++; }
+  }
+  const out = new Array(32);
+  for (let c = 0; c < 16; c++) { out[c] = Math.round(R[c] / N[c] * 100) / 100; out[16 + c] = Math.round(G[c] / N[c] * 100) / 100; }
+  return out;
+}
+// pulse strength of one brightness trace: band 0.6-4 Hz; if the sound's rhythm is known, the amplitude
+// (in brightness levels) at that rhythm and the share of the trace's variation it explains
+function tracePulse(t, v, periodS) {
+  const fs = 30, n = Math.floor((t[t.length - 1] - t[0]) / 1000 * fs);
+  if (t.length < 60 || n < 90) return null;
+  const u = new Float64Array(n);
+  for (let i = 0, j = 0; i < n; i++) {
+    const tt = t[0] + i * 1000 / fs;
+    while (j < t.length - 2 && t[j + 1] < tt) j++;
+    const fr = Math.max(0, Math.min(1, (tt - t[j]) / ((t[j + 1] - t[j]) || 1)));
+    u[i] = v[j] + (v[j + 1] - v[j]) * fr;
+  }
+  const y = DSP.filtfilt(u, DSP.band(0.6, 4, fs, 2), fs * 2), sd = DSP.std(y), r = { sd: Math.round(sd * 100) / 100 };
+  if (periodS > 0.3 && periodS < 2) {
+    let best = 0;
+    for (let f = 1 / periodS - 0.1; f <= 1 / periodS + 0.1; f += 0.02) {
+      let re = 0, im = 0;
+      for (let i = 0; i < n; i++) { const a = 2 * Math.PI * f * i / fs; re += y[i] * Math.cos(a); im += y[i] * Math.sin(a); }
+      best = Math.max(best, 2 * Math.hypot(re, im) / n);
+    }
+    r.amp = Math.round(best * 100) / 100; r.share = sd > 0 ? Math.round(Math.min(1, best * best / 2 / (sd * sd)) * 100) / 100 : 0;
+  }
+  return r;
+}
+function pulseMap(frames, periodS) {
+  const fr = frames.filter(x => x.grid), t = fr.map(x => x.t);
+  if (fr.length < 60) return null;
+  const cells = ch => Array.from({ length: 16 }, (_, c) => tracePulse(t, fr.map(x => x.grid[ch * 16 + c]), periodS));
+  const red = cells(0), green = cells(1), whole = [0, 1].map(ch => tracePulse(t, fr.map(x => DSP.mean(x.grid.slice(ch * 16, ch * 16 + 16))), periodS));
+  const centre = [tracePulse(t, fr.map(x => x.r), periodS), tracePulse(t, fr.map(x => x.g), periodS)];
+  const key = p => p ? (Number.isFinite(p.amp) ? p.amp : p.sd) : -1;
+  let best = null;
+  [red, green].forEach((L, ch) => L.forEach((p, c) => { if (p && (!best || key(p) > key(best.p))) best = { ch, c, p }; }));
+  return {
+    layout: '4x4 over the whole camera image as the camera sees it (not mirrored); cell 1 = top left, row by row',
+    soundPeriodS: periodS || null,
+    meanLevel: { red: fr.length ? Array.from({ length: 16 }, (_, c) => Math.round(DSP.mean(fr.map(x => x.grid[c])))) : [], green: Array.from({ length: 16 }, (_, c) => Math.round(DSP.mean(fr.map(x => x.grid[16 + c])))) },
+    red, green,
+    wholeImage: { red: whole[0], green: whole[1] },
+    centreAsMeasured: { red: centre[0], green: centre[1] },
+    best: best ? { channel: best.ch ? 'green' : 'red', cell: best.c + 1, row: Math.floor(best.c / 4) + 1, column: best.c % 4 + 1, ...best.p } : null,
+  };
+}
+function pulseMapHtml(pm) {
+  if (!pm || !pm.best) return '';
+  const ch = pm.best.channel, L = pm[ch], hasAmp = Number.isFinite(pm.best.amp), val = p => p ? (hasAmp ? p.amp : p.sd) : NaN;
+  const mx = Math.max(...L.map(val).filter(Number.isFinite), 1e-9), cen = val(pm.centreAsMeasured[ch]);
+  let h = `<p class="lbl" style="margin-top:12px">Pulse map (${ch} channel${hasAmp ? ', at the heart-sound rhythm' : ''}), brightness levels</p><table class="tbl" style="table-layout:fixed;text-align:center">`;
+  for (let r = 0; r < 4; r++) {
+    h += '<tr>';
+    for (let c = 0; c < 4; c++) { const x = val(L[r * 4 + c]), a = Number.isFinite(x) ? x / mx : 0; h += `<td style="background:rgba(214,40,57,${(0.08 + 0.6 * a).toFixed(2)})">${fmt(x, 2)}</td>`; }
+    h += '</tr>';
+  }
+  return h + `</table><p class="hint">Strongest: row ${pm.best.row}, column ${pm.best.column} (${fmt(val(pm.best), 2)}). The area the measurement uses now: ${fmt(cen, 2)}.${hasAmp ? '' : ' Sound rhythm not found, so these are overall variations, not pulse.'} The map is as the camera sees it; the front camera preview is mirrored.</p>`;
+}
 function trackInfo(stream) {
   const pick = (o, keys) => { const r = {}; if (o) for (const k of keys) if (o[k] !== undefined) r[k] = o[k]; return r; };
   const at = stream && stream.getAudioTracks()[0], vt = stream && stream.getVideoTracks()[0];
@@ -526,7 +600,7 @@ async function startMeasure() {
   const ac = new AC();
   ac.resume().catch(() => { });
   if (set.cam === 'front' && !isIOS && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => { });
-  S = { ac, abort: false, live: true, recording: false, chunks: [], pt: [], pr: [], pg: [], at: [], az: [], liveP: [], level: 0, finger: false, t0audio: null, stopped: null };
+  S = { ac, abort: false, live: true, recording: false, chunks: [], pt: [], pr: [], pg: [], pgrid: [], at: [], az: [], liveP: [], level: 0, finger: false, t0audio: null, stopped: null };
   $('#light').style.display = set.cam === 'front' ? 'flex' : 'none';
   $('#recErr').innerHTML = '';
   $('#pFinger').textContent = 'Finger: —'; $('#pFinger').className = 'pill';
@@ -574,6 +648,7 @@ async function startMeasure() {
   // camera sampling
   const cv = document.createElement('canvas'); cv.width = 40; cv.height = 30;
   const cx = cv.getContext('2d', { willReadFrequently: true });
+  const gcx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
   let lastVT = -1;
   const grab = (now, meta) => {
     if (!S || !S.live) return;
@@ -585,7 +660,7 @@ async function startMeasure() {
         const { r, g, finger } = sampleFrame(cx, v);
         S.liveP.push(r); if (S.liveP.length > 150) S.liveP.shift();
         S.finger = finger;
-        if (S.recording) { S.pt.push(t - S.recStart); S.pr.push(r); S.pg.push(g); }
+        if (S.recording) { S.pt.push(t - S.recStart); S.pr.push(r); S.pg.push(g); let gr = null; try { gr = frameGrid(gcx, v); } catch (e) { } S.pgrid.push(gr); }
       }
     } catch (e) { }
     if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(grab); else requestAnimationFrame(t => grab(performance.now()));
@@ -640,7 +715,7 @@ function buildRaw() {
     device: (navigator.userAgent.match(/\(([^)]+)\)/) || [, ''])[1].slice(0, 80),
     meta: Object.assign({ app: APP_VER, audioContextRate: S.ac.sampleRate, worklet: !!S.worklet, rvfc: 'requestVideoFrameCallback' in HTMLVideoElement.prototype, cameraFps: Math.round(fps * 10) / 10, dur: set.dur, exposureLock: set.lockExp ? (S.lockInfo || { locked: false }) : null }, S.info || {}, TEST ? { test: Object.assign({}, TEST) } : {}),
     pcg: { fs: 4000, t0: (S.t0audio ?? S.recStart) - S.recStart, data },
-    ppg: { t: S.pt, r: S.pr, g: S.pg },
+    ppg: { t: S.pt, r: S.pr, g: S.pg, grid: S.pgrid.some(x => x) ? S.pgrid : undefined },
     acc: S.at.length > 50 ? { t: S.at, z: S.az } : null,
   };
 }
@@ -738,6 +813,7 @@ async function startDiagInner() {
   try { await v.play(); } catch (e) { }
   const cv = document.createElement('canvas'); cv.width = 40; cv.height = 30;
   const cx = cv.getContext('2d', { willReadFrequently: true });
+  const gcx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
   let lastVT = -1;
   const grab = (now, meta) => {
     if (!d.live) return;
@@ -749,7 +825,8 @@ async function startDiagInner() {
         if (meta && meta.captureTime && Math.abs(meta.captureTime - now) < 1000) { t = meta.captureTime; src = 'camera capture time'; }
         d.tsSource = src;
         const f = sampleFrame(cx, v);
-        d.red.push({ t, r: f.r, g: f.g, sd: f.sd, finger: f.finger }); d.finger = f.finger;
+        let gr = null; try { gr = frameGrid(gcx, v); } catch (e) { }
+        d.red.push({ t, r: f.r, g: f.g, sd: f.sd, finger: f.finger, grid: gr }); d.finger = f.finger;
         while (d.red.length && d.red[0].t < t - 12000) d.red.shift();
       }
     } catch (e) { }
@@ -913,6 +990,7 @@ async function runCheck() {
   st.trace = { bandDb20Hz: env, camera: d.red.filter(x => x.t >= a && x.t <= b).map(x => [Math.round(x.t - a), Math.round(x.r * 100) / 100, Math.round(x.g * 100) / 100]) };
   st.at = new Date().toISOString(); st.fingerWaitS = Math.round((a - w0) / 100) / 10 - 3; st.startedWithoutFinger = noFinger;
   const pk = st.peaksAboveBgDb, rh = st.patternStrength >= 0.3, fsh = st.fingerShare;
+  try { st.pulseMap = pulseMap(d.red.filter(x => x.t >= a && x.t <= b), rh ? st.patternPeriodS : null); } catch (e) { st.pulseMap = null; }
   const tips = [];
   if (noFinger) tips.push('The finger was not detected within 20 s, so the check started anyway.');
   if (!Number.isFinite(pk) || pk < 3) tips.push('Sound: no heart sounds reached the microphone. Press the bottom edge of the phone firmly against bare skin below the left nipple.');
@@ -924,7 +1002,7 @@ async function runCheck() {
   if (set.lockExp) tips.push(lockInfo && lockInfo.locked ? `Exposure locked during the check (exposure: ${lockInfo.exposureMode || '?'}, white balance: ${lockInfo.whiteBalanceMode || '?'}).` : 'Exposure lock was requested, but this camera does not support it.');
   if (Number.isFinite(st.fps) && st.fps < 25) tips.push(`Camera: only ${fmt(st.fps, 1)} frames per second. The camera slows down in the dark: set screen brightness to maximum${front ? '' : ' and check that the flashlight is on'}.`);
   const good = rh && pk >= 6 && Number.isFinite(fsh) && fsh >= 0.8;
-  box.innerHTML = `<div class="card"><h3>10-second check: ${good ? 'looks good' : 'repeat it'}</h3><ul class="tips">${tips.map(x => `<li>${esc(x)}</li>`).join('')}</ul><p class="hint">Tap “Copy report” and send it. The report includes this check.</p></div>`;
+  box.innerHTML = `<div class="card"><h3>10-second check: ${good ? 'looks good' : 'repeat it'}</h3><ul class="tips">${tips.map(x => `<li>${esc(x)}</li>`).join('')}</ul>${pulseMapHtml(st.pulseMap)}<p class="hint">Tap “Copy report” and send it. The report includes this check.</p></div>`;
   btn.textContent = 'Repeat 10-second check';
   try { navigator.vibrate && navigator.vibrate(150); } catch (e) { }
 }
@@ -1078,7 +1156,7 @@ function diagReport() {
   if (!d) return null;
   const r2 = v => Number.isFinite(v) ? Math.round(v * 100) / 100 : null;
   const pack = st => ({
-    windowS: st.windowS, at: st.at, exposureLock: st.exposureLock || null, fingerWaitS: st.fingerWaitS, startedWithoutFinger: st.startedWithoutFinger, trace: st.trace,
+    windowS: st.windowS, at: st.at, exposureLock: st.exposureLock || null, fingerWaitS: st.fingerWaitS, startedWithoutFinger: st.startedWithoutFinger, pulseMap: st.pulseMap || null, trace: st.trace,
     band20to150: { medianDb: r2(st.bandMedianDb), p95Db: r2(st.bandP95Db), peaksAboveBackgroundDb: r2(st.peaksAboveBgDb), patternPeriodS: r2(st.patternPeriodS), patternStrength: r2(st.patternStrength) },
     avgLevelDb: { below20: r2(st.levelSubDb), band20to150: r2(st.levelBandDb), band150to500: r2(st.level150to500Db) },
     camera: { fps: r2(st.fps), frameJitterMs: r2(st.frameJitterMs), redMean: r2(st.redMean), greenMean: r2(st.greenMean), imageSpread: r2(st.imageSpread), fingerShare: r2(st.fingerShare), pulseAmp: r2(st.pulseAmp), redClipShare: r2(st.redClipShare) },

@@ -38,6 +38,12 @@ check('audio offset', { audioOffset: 120, seed: 11 }, 1);
   const raw = D.simulate({ seed: 4 }), a = D.analyze(raw), b = D.analyze(D.deserialize(D.serialize(raw)));
   ok(near(b.metrics.delayMed, a.metrics.delayMed, 3), 'json round trip keeps S1->pulse');
 }
+{ // the pulse-map grid (16 red + 16 green cell means per frame) is kept in saved recordings
+  const raw = D.simulate({ seed: 4 });
+  raw.ppg.grid = raw.ppg.t.map((_, i) => i === 3 ? null : Array.from({ length: 32 }, (_, c) => 100 + c + i / 1000));
+  const back = D.deserialize(D.serialize(raw)).ppg.grid;
+  ok(back && back.length === raw.ppg.t.length && back[3] === null && back[5][31] === 131.01, 'json round trip keeps the pulse-map grid');
+}
 { // 48 kHz microphone input is decimated without shifting timing
   const sim = D.simulate({ seed: 6 }), up = new Float32Array(sim.pcg.data.length * 12);
   for (let i = 0; i < up.length; i++) up[i] = sim.pcg.data[Math.floor(i / 12)];
