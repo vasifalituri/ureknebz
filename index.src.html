@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0E1A2B">
+<link rel="icon" href="data:,">
+<title>ÜrəkNəbz — prototype</title>
+<style>
+/* VOICE clinical, calm. IDEA a bedside monitor strip: red heart-sound trace over a blue pulse trace.
+   COLOUR ink #0E1A2B, paper #F6F5F1, red #C62E35 = heart sound, blue #2B5FC2 = pulse. TYPE system UI. LAYOUT one column, phone first. */
+:root{--ink:#0E1A2B;--paper:#F6F5F1;--card:#FFFFFF;--line:#DDD9CF;--soft:#4A5568;--red:#C62E35;--blue:#2B5FC2;--amber:#A86A12;--green:#2F7D4F;--orange:#D9731A}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Inter,Arial,sans-serif;-webkit-text-size-adjust:100%}
+body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.wrap{max-width:680px;margin:0 auto;padding:16px 16px 48px}
+.view{display:none}.view.on{display:block}
+header.top{display:flex;align-items:baseline;justify-content:space-between;padding:8px 0 4px}
+.logo{font-weight:800;font-size:22px;letter-spacing:-.3px}.logo span{color:var(--red)}
+.ver{font-size:13px;color:var(--soft)}
+h1{font-size:34px;line-height:1.1;margin:12px 0 6px;letter-spacing:-.5px}
+h2{font-size:22px;line-height:1.2;margin:24px 0 10px}
+h3{font-size:17px;margin:0 0 6px}
+p{margin:0 0 10px}
+.sub{color:var(--soft);font-size:17px;margin-bottom:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin:12px 0}
+.lbl{font-size:13px;font-weight:700;color:var(--soft);margin:0 0 8px}
+.seg{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:8px}
+.seg button{min-height:48px;border:1.5px solid var(--line);background:#FBFAF7;border-radius:12px;font:inherit;font-size:15px;font-weight:600;color:var(--ink);padding:8px 10px;cursor:pointer;text-align:center}
+.seg button[aria-pressed=true]{border-color:var(--ink);background:var(--ink);color:#F6F5F1}
+.hint{font-size:14px;color:var(--soft);margin-top:8px}
+ol.steps{margin:0;padding-left:22px}ol.steps li{margin:0 0 8px;font-size:15px}
+.btn{display:block;width:100%;min-height:52px;border:0;border-radius:14px;font:inherit;font-size:17px;font-weight:700;cursor:pointer;margin:10px 0;padding:12px 16px}
+.btn.main{background:var(--red);color:#FFF}
+.btn.sec{background:var(--card);color:var(--ink);border:1.5px solid var(--line)}
+.btn.ghost{background:transparent;color:var(--ink);border:1.5px dashed var(--line)}
+.btn:focus-visible,.seg button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.row2 .btn{margin:0}
+.disc{font-size:13px;color:var(--soft);border-top:1px solid var(--line);padding-top:12px;margin-top:20px}
+.err{background:#FBE4E3;border:1px solid #E9B3B0;color:#7A1A1F;border-radius:12px;padding:12px 14px;font-size:15px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#rec{position:fixed;inset:0;background:#FFFFFF;z-index:10;overflow:auto}
+#rec.on{display:flex;flex-direction:column}
+#light{flex:0 0 40vh;background:#FFFFFF;display:flex;align-items:flex-end;justify-content:center;padding-bottom:10px;color:#9AA3AF;font-size:13px}
+#recBody{flex:1;padding:0 18px 24px;max-width:680px;width:100%;margin:0 auto}
+#phase{font-size:26px;font-weight:800;margin:4px 0 2px}
+#phaseSub{font-size:15px;color:var(--soft);margin-bottom:10px}
+.pill{display:inline-block;font-size:14px;font-weight:700;border-radius:999px;padding:4px 12px;margin:0 6px 6px 0;border:1.5px solid var(--line)}
+.pill.ok{border-color:var(--green);color:var(--green)}.pill.no{border-color:var(--red);color:var(--red)}
+#liveCv{width:100%;height:150px;display:block;background:#FAFAF8;border-radius:12px;border:1px solid var(--line)}
+#vid{position:absolute;width:2px;height:2px;opacity:0;pointer-events:none;left:0;top:0}
+</style>
+<div id="rec" class="view" aria-live="polite">
+  <div id="light">This white area lights up your finger</div>
+  <div id="recBody">
+    <div id="phase">Get ready</div>
+    <div id="phaseSub">Waiting for permission…</div>
+    <div><span id="pFinger" class="pill">Finger: —</span><span id="pMic" class="pill">Microphone: —</span></div>
+    <canvas id="liveCv" aria-label="Live signal: blue line is the pulse wave, red bar is the microphone level"></canvas>
+    <div id="recErr"></div>
+    <button class="btn sec" id="bStop">Stop</button>
+  </div>
+  <video id="vid" playsinline muted autoplay></video>
+</div>
+
+<div class="wrap">
+<header class="top"><div class="logo">Ürək<span>Nəbz</span></div><div class="ver">research prototype v0.1</div></header>
+
+<section id="home" class="view on">
+  <h1>Heart sounds + pulse wave</h1>
+  <p class="sub">One smartphone, one measurement. The microphone records heart sounds (S1, S2), the camera records the pulse wave in your fingertip, and the app pairs every heartbeat with its own pulse.</p>
+
+  <div class="card">
+    <p class="lbl">1. Grip</p>
+    <div class="seg" id="segGrip">
+      <button data-v="A">A · Sitting</button>
+      <button data-v="B">B · Reclining</button>
+    </div>
+    <p class="lbl" style="margin-top:14px">2. Camera</p>
+    <div class="seg" id="segCam">
+      <button data-v="front">Front camera + screen light</button>
+      <button data-v="rear">Rear camera + flashlight</button>
+    </div>
+    <p class="lbl" style="margin-top:14px">3. Duration</p>
+    <div class="seg" id="segDur">
+      <button data-v="15">15 s</button><button data-v="20">20 s</button><button data-v="30">30 s</button>
+    </div>
+    <p class="hint" id="camHint"></p>
+  </div>
+
+  <div class="card">
+    <h3>How to measure</h3>
+    <ol class="steps" id="howTo"></ol>
+  </div>
+
+  <button class="btn main" id="bStart">Start measurement</button>
+  <div class="row2">
+    <button class="btn sec" id="bDemo">Demo (simulation)</button>
+    <button class="btn sec" id="bOpen">Open recording (.json)</button>
+  </div>
+  <button class="btn ghost" id="bHist">History and personal baseline</button>
+  <input type="file" id="fileIn" accept=".json,application/json" hidden>
+  <div id="homeErr"></div>
+  <p class="disc">Research prototype. Not a medical device and does not diagnose. If you have chest pain, severe shortness of breath or fainting, call <b>103</b> or <b>112</b> (Azerbaijan) right away.</p>
+</section>
+
+<style>
+.banner{border-radius:12px;padding:10px 14px;font-weight:700;font-size:15px;margin:8px 0}
+.banner.sim{background:#FFF1D6;color:#6B4300;border:1px solid #F0D29A}
+.banner.file{background:#E8EEF9;color:#1D3F80;border:1px solid #C6D4EE}
+.badge{display:flex;gap:10px;align-items:center;border-radius:14px;padding:12px 14px;font-weight:800;font-size:17px;margin:10px 0}
+.badge .dot{width:14px;height:14px;border-radius:7px;flex:none}
+.badge.good{background:#E6F2EA;color:#1E5A37}.badge.good .dot{background:var(--green)}
+.badge.fair{background:#FBF0DC;color:#6B4300}.badge.fair .dot{background:var(--amber)}
+.badge.poor{background:#FBE4E3;color:#7A1A1F}.badge.poor .dot{background:var(--red)}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+@media(min-width:560px){.tiles{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.tile .k{font-size:13px;font-weight:700;color:var(--soft)}
+.tile .v{font-size:30px;font-weight:800;letter-spacing:-.5px;line-height:1.15;white-space:nowrap}
+.tile .v small{font-size:15px;font-weight:600;color:var(--soft);margin-left:3px}
+.tile .n{font-size:12.5px;color:var(--soft)}
+.tile.red .v{color:var(--red)}.tile.blue .v{color:var(--blue)}.tile.orange .v{color:var(--orange)}
+.fig{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;margin:12px 0}
+.fig canvas{width:100%;display:block}
+.legend{font-size:13px;color:var(--soft);margin-top:6px;line-height:1.45}
+.legend b.r{color:var(--red)}.legend b.b{color:var(--blue)}.legend b.o{color:var(--orange)}
+input[type=range]{width:100%;height:36px;accent-color:var(--ink)}
+.tips{margin:8px 0;padding-left:20px}.tips li{margin-bottom:6px}
+table.cmp{width:100%;border-collapse:collapse;font-size:14px}
+table.cmp th{text-align:left;font-size:12.5px;color:var(--soft);border-bottom:2px solid var(--ink);padding:6px 4px}
+table.cmp td{border-bottom:1px solid var(--line);padding:7px 4px;vertical-align:top}
+table.cmp td.num{text-align:right;white-space:nowrap}
+.st-ok{color:var(--green);font-weight:700}.st-dev{color:var(--red);font-weight:700}
+</style>
+<section id="res" class="view">
+  <div id="resBanner"></div>
+  <div id="resBadge"></div>
+  <div class="tiles" id="tiles"></div>
+  <div class="fig">
+    <canvas id="mainCv" aria-label="Recording: heart sounds on top, pulse wave below, with beat-to-pulse pairs between them"></canvas>
+    <input type="range" id="winR" min="0" max="0" step="0.1" value="0" aria-label="Scroll the time window">
+    <p class="legend"><b class="r">Red</b>: heart sounds, dots mark S1 (red) and S2 (dark). <b class="b">Blue</b>: fingertip pulse wave, triangles mark the pulse arrival. Grey dashed lines pair each S1 with its own pulse. <b class="o">Orange</b>: a beat that was heard but whose pulse did not reach the finger.</p>
+  </div>
+  <div class="fig" id="ensFig">
+    <canvas id="ensCv" aria-label="Average heart cycle: intervals between S1, S2 and the pulse arrival"></canvas>
+    <p class="legend" id="ensLegend"></p>
+  </div>
+  <div id="tipsBox"></div>
+  <div class="card" id="baseBox"></div>
+  <div class="row2">
+    <button class="btn sec" id="bPlay">Listen</button>
+    <button class="btn sec" id="bPlay2">Listen ×2 (for phone speaker)</button>
+  </div>
+  <div class="row2" style="margin-top:10px">
+    <button class="btn sec" id="bSave">Save recording (.json)</button>
+    <button class="btn sec" id="bPng">Report (PNG)</button>
+  </div>
+  <button class="btn sec" id="bShare">Send to doctor (share)</button>
+  <button class="btn main" id="bAgain">Measure again</button>
+  <button class="btn ghost" id="bHome">Home</button>
+  <p class="disc">The S1 → pulse delay depends on this phone’s camera and microphone latency: compare it only over time, on the same phone and with the same grip. This is not a diagnosis.</p>
+</section>
+
+<section id="hist" class="view">
+  <h1>History and personal baseline</h1>
+  <p class="sub">Real measurements with quality better than “poor” are stored on this phone. The baseline uses measurements made with the same grip and camera.</p>
+  <div class="fig"><canvas id="histCv" aria-label="Trend of S1→pulse delay and pulse rate across measurements"></canvas><p class="legend"><b class="r">Red</b>: S1 → pulse (ms). <b class="b">Blue</b>: pulse rate (bpm).</p></div>
+  <div class="card" style="overflow-x:auto"><table class="cmp" id="histTbl"></table></div>
+  <div id="clearBox"><button class="btn ghost" id="bClear">Clear history</button></div>
+  <button class="btn sec" id="bHistBack">Home</button>
+</section>
+</div>
+
+<script>
+/*DSP_INLINE*/
+</script>
+<script>
+(() => {
+'use strict';
+const $ = s => document.querySelector(s);
+const views = ['home', 'rec', 'res', 'hist'];
+function show(id) { for (const v of views) $('#' + v).classList.toggle('on', v === id); if (id !== 'rec') window.scrollTo(0, 0); }
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const fmt = (v, d = 0) => Number.isFinite(v) ? v.toFixed(d) : '—';
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } },
+};
+
+// ---------- settings ----------
+const set = Object.assign({ grip: 'A', cam: 'front', dur: 20 }, store.get('urek.set', {}));
+function bindSeg(id, key, conv = x => x) {
+  const el = $(id);
+  const paint = () => el.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(conv(b.dataset.v) === set[key])));
+  el.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; set[key] = conv(b.dataset.v); store.set('urek.set', set); paint(); renderHow(); });
+  paint();
+}
+bindSeg('#segGrip', 'grip'); bindSeg('#segCam', 'cam'); bindSeg('#segDur', 'dur', Number);
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+function renderHow() {
+  const s = [];
+  s.push('Sit or recline in a quiet room. Don’t talk; turn off the TV. Set screen brightness to maximum.');
+  s.push(set.grip === 'A'
+    ? 'Press the bottom edge of the phone (the microphone) gently against bare skin below the left nipple, over the cardiac apex (5th intercostal space, midclavicular line).'
+    : 'While reclining, lay the phone screen-up on the left side of your chest. Don’t press it with your hand.');
+  s.push(set.cam === 'front'
+    ? 'Place the pad of your index finger on the front camera: cover it fully but don’t press. The screen will provide white light.'
+    : 'Cover both the rear camera and the flashlight with your fingertip; don’t press.');
+  s.push('Recording starts after 3 short beeps. Breathe normally and stay still. A double beep marks the end.');
+  $('#howTo').innerHTML = s.map(x => `<li>${x}</li>`).join('');
+  $('#camHint').textContent = isIOS
+    ? (set.cam === 'rear' ? 'On iPhone the browser cannot turn on the flashlight: measure in a bright room or try the front camera.' : 'On iPhone the screen cannot light the area next to the front camera; if results are poor, try the rear camera in a bright room.')
+    : (set.cam === 'front' ? 'On Android the measurement runs full screen so the area next to the camera also gives white light.' : '');
+}
+renderHow();
+
+// ---------- tones ----------
+function beep(ac, f, d, when = 0) {
+  try {
+    const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + when;
+    o.frequency.value = f; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    o.connect(g).connect(ac.destination); o.start(t); o.stop(t + d + 0.02);
+  } catch (e) { }
+}
+
+// ---------- recording ----------
+const WORKLET = `class Rec extends AudioWorkletProcessor{constructor(){super();this.on=false;this.buf=[];this.n=0;this.lv=0;this.lc=0;
+this.port.onmessage=e=>{if(e.data==='start'){this.on=true;this.started=false}else if(e.data==='stop'){this.flush();this.on=false;this.port.postMessage({type:'stopped'})}}}
+flush(){if(this.n){const out=new Float32Array(this.n);let o=0;for(const b of this.buf){out.set(b,o);o+=b.length}this.port.postMessage({type:'data',d:out},[out.buffer]);this.buf=[];this.n=0}}
+process(inputs){const ch=inputs[0]&&inputs[0][0];if(ch){let s=0;for(let i=0;i<ch.length;i++)s+=ch[i]*ch[i];this.lv+=s;this.lc+=ch.length;
+if(this.lc>=2048){this.port.postMessage({type:'lvl',v:Math.sqrt(this.lv/this.lc)});this.lv=0;this.lc=0}
+if(this.on){if(!this.started){this.started=true;this.port.postMessage({type:'t0',frame:currentFrame})}this.buf.push(new Float32Array(ch));this.n+=ch.length;if(this.n>=8192)this.flush()}}return true}}
+registerProcessor('urek-rec',Rec);`;
+
+let S = null;
+function setPhase(a, b) { $('#phase').textContent = a; $('#phaseSub').textContent = b || ''; }
+function errText(e) {
+  const n = e && e.name;
+  if (n === 'NotAllowedError' || n === 'SecurityError') return 'Camera or microphone permission was denied. Allow both in the browser’s site settings, then try again.';
+  if (n === 'NotFoundError' || n === 'OverconstrainedError') return 'No suitable camera or microphone found. Try the other camera.';
+  if (n === 'NotReadableError') return 'The camera or microphone is in use by another app. Close other apps.';
+  return 'Error: ' + ((e && e.message) || e);
+}
+function homeErr(msg) { show('home'); $('#homeErr').innerHTML = msg ? `<p class="err">${esc(msg)}</p>` : ''; }
+
+async function startMeasure() {
+  $('#homeErr').innerHTML = '';
+  if (!window.isSecureContext) return homeErr('Open this page over HTTPS to use the camera and microphone.');
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return homeErr('This browser does not support camera and microphone access. Use Chrome (Android) or Safari (iPhone).');
+  // everything that needs the tap happens before the first await
+  let motionP = Promise.resolve('na');
+  if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') motionP = DeviceMotionEvent.requestPermission().catch(() => 'denied');
+  const AC = window.AudioContext || window.webkitAudioContext;
+  const ac = new AC();
+  ac.resume().catch(() => { });
+  if (set.cam === 'front' && !isIOS && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => { });
+  S = { ac, abort: false, live: true, recording: false, chunks: [], pt: [], pr: [], pg: [], at: [], az: [], liveP: [], level: 0, finger: false, t0audio: null, stopped: null };
+  $('#light').style.display = set.cam === 'front' ? 'flex' : 'none';
+  $('#recErr').innerHTML = '';
+  $('#pFinger').textContent = 'Finger: —'; $('#pFinger').className = 'pill';
+  show('rec'); setPhase('Get ready', 'Waiting for camera and microphone permission…');
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 },
+      video: { facingMode: set.cam === 'front' ? 'user' : { ideal: 'environment' }, width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 30 } },
+    });
+  } catch (e) { await cleanup(); ac.close().catch(() => { }); return homeErr(errText(e)); }
+  S.stream = stream;
+  try { S.wake = await navigator.wakeLock?.request('screen'); } catch (e) { }
+  const v = $('#vid');
+  v.srcObject = stream;
+  try { await v.play(); } catch (e) { }
+  const vt = stream.getVideoTracks()[0];
+  if (set.cam === 'rear' && vt && vt.getCapabilities) {
+    try { const c = vt.getCapabilities(); if (c.torch) await vt.applyConstraints({ advanced: [{ torch: true }] }); } catch (e) { }
+  }
+  // audio graph
+  const src = ac.createMediaStreamSource(stream), sink = ac.createGain();
+  sink.gain.value = 0; sink.connect(ac.destination);
+  try {
+    const url = URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' }));
+    await ac.audioWorklet.addModule(url);
+    const node = new AudioWorkletNode(ac, 'urek-rec');
+    node.port.onmessage = e => {
+      const m = e.data;
+      if (m.type === 'lvl') S.level = Math.max(m.v, S.level * 0.85);
+      else if (m.type === 't0') S.t0audio = performance.now() - (ac.currentTime - m.frame / ac.sampleRate) * 1000;
+      else if (m.type === 'data') S.chunks.push(m.d);
+      else if (m.type === 'stopped' && S.stopped) S.stopped();
+    };
+    src.connect(node); node.connect(sink); S.node = node;
+    S.startRec = () => node.port.postMessage('start');
+    S.stopRec = () => new Promise(r => { S.stopped = r; node.port.postMessage('stop'); setTimeout(r, 1500); });
+  } catch (e) {
+    const sp = ac.createScriptProcessor(4096, 1, 1);
+    let on = false;
+    sp.onaudioprocess = ev => {
+      const ch = ev.inputBuffer.getChannelData(0); let s = 0;
+      for (let i = 0; i < ch.length; i++) s += ch[i] * ch[i];
+      S.level = Math.sqrt(s / ch.length);
+      if (on) { if (S.t0audio == null) S.t0audio = performance.now() - ch.length / ac.sampleRate * 1000; S.chunks.push(new Float32Array(ch)); }
+    };
+    src.connect(sp); sp.connect(sink); S.node = sp;
+    S.startRec = () => { on = true; };
+    S.stopRec = async () => { on = false; };
+  }
+  // camera sampling
+  const cv = document.createElement('canvas'); cv.width = 40; cv.height = 30;
+  const cx = cv.getContext('2d', { willReadFrequently: true });
+  let lastVT = -1;
+  const grab = (now, meta) => {
+    if (!S || !S.live) return;
+    try {
+      if (meta || v.currentTime !== lastVT) {
+        lastVT = v.currentTime;
+        let t = now;
+        if (meta && meta.captureTime && Math.abs(meta.captureTime - now) < 1000) t = meta.captureTime;
+        cx.drawImage(v, 0, 0, 40, 30);
+        const d = cx.getImageData(10, 7, 20, 16).data, n = d.length / 4;
+        let r = 0, g = 0, rr = 0;
+        for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; rr += d[i] * d[i]; }
+        r /= n; g /= n;
+        const sd = Math.sqrt(Math.max(0, rr / n - r * r));
+        S.liveP.push(r); if (S.liveP.length > 150) S.liveP.shift();
+        S.finger = r > 35 && r > 1.25 * g && sd < 35;
+        if (S.recording) { S.pt.push(t - S.recStart); S.pr.push(r); S.pg.push(g); }
+      }
+    } catch (e) { }
+    if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(grab); else requestAnimationFrame(t => grab(performance.now()));
+  };
+  if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(grab); else requestAnimationFrame(t => grab(performance.now()));
+  motionP.then(() => window.addEventListener('devicemotion', onMotion));
+  liveLoop();
+  // preparation: three beeps, then silence while recording
+  for (let k = 3; k >= 1; k--) {
+    setPhase('Get ready: ' + k, 'Position the phone and place your finger on the camera.');
+    beep(ac, 880, 0.12);
+    await sleep(1000);
+    if (S.abort) { await cleanup(); ac.close().catch(() => { }); return show('home'); }
+  }
+  await sleep(250);
+  S.recStart = performance.now(); S.recording = true; S.startRec();
+  const dur = set.dur * 1000;
+  while (performance.now() - S.recStart < dur && !S.abort) {
+    const left = Math.ceil((dur - (performance.now() - S.recStart)) / 1000);
+    setPhase('Recording: ' + left + ' s', 'Stay still and breathe normally.');
+    await sleep(200);
+  }
+  const recMs = performance.now() - S.recStart;
+  S.recording = false;
+  await S.stopRec();
+  const raw = buildRaw();
+  await cleanup();
+  beep(ac, 660, 0.12); beep(ac, 990, 0.16, 0.18);
+  setTimeout(() => ac.close().catch(() => { }), 800);
+  if (recMs < 8000) return homeErr('The recording was too short (under 8 seconds). Please try again.');
+  setPhase('Analysing…', '');
+  await sleep(50);
+  openResult(raw);
+}
+function onMotion(e) {
+  if (!S || !S.recording) return;
+  const a = e.acceleration && e.acceleration.z != null ? e.acceleration : e.accelerationIncludingGravity;
+  if (!a || a.z == null) return;
+  S.at.push(performance.now() - S.recStart); S.az.push(a.z);
+}
+function buildRaw() {
+  let n = 0;
+  for (const c of S.chunks) n += c.length;
+  const all = new Float32Array(n);
+  let o = 0;
+  for (const c of S.chunks) { all.set(c, o); o += c.length; }
+  const data = DSP.decimateAudio(all, S.ac.sampleRate, 4000);
+  return {
+    kind: 'live', created: new Date().toISOString(), mode: set.grip, cam: set.cam,
+    device: (navigator.userAgent.match(/\(([^)]+)\)/) || [, ''])[1].slice(0, 80),
+    pcg: { fs: 4000, t0: (S.t0audio ?? S.recStart) - S.recStart, data },
+    ppg: { t: S.pt, r: S.pr, g: S.pg },
+    acc: S.at.length > 50 ? { t: S.at, z: S.az } : null,
+  };
+}
+async function cleanup() {
+  if (!S) return;
+  S.live = false;
+  window.removeEventListener('devicemotion', onMotion);
+  try { S.stream && S.stream.getTracks().forEach(t => t.stop()); } catch (e) { }
+  try { S.node && S.node.disconnect(); } catch (e) { }
+  try { S.wake && await S.wake.release(); } catch (e) { }
+  try { if (document.fullscreenElement) await document.exitFullscreen(); } catch (e) { }
+  $('#vid').srcObject = null;
+}
+function liveLoop() {
+  const cvs = $('#liveCv');
+  const draw = () => {
+    if (!S || !S.live) return;
+    const dpr = Math.min(3, devicePixelRatio || 1), W = cvs.clientWidth, H = 150;
+    if (cvs.width !== Math.round(W * dpr)) { cvs.width = Math.round(W * dpr); cvs.height = Math.round(H * dpr); }
+    const c = cvs.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
+    const p = S.liveP;
+    if (p.length > 10) {
+      const m = p.map((v, i) => { let s = 0, k = 0; for (let j = Math.max(0, i - 15); j <= Math.min(p.length - 1, i + 15); j++) { s += p[j]; k++; } return -(v - s / k); });
+      let mn = Infinity, mx = -Infinity; for (const v of m) { mn = Math.min(mn, v); mx = Math.max(mx, v); }
+      const sc = mx - mn || 1;
+      c.strokeStyle = '#2B5FC2'; c.lineWidth = 2.5; c.beginPath();
+      m.forEach((v, i) => { const x = 8 + i / (m.length - 1) * (W - 16), y = 12 + (1 - (v - mn) / sc) * (H - 60); i ? c.lineTo(x, y) : c.moveTo(x, y); });
+      c.stroke();
+    }
+    const lv = Math.min(1, Math.sqrt(S.level) * 4);
+    c.fillStyle = '#EEE9E0'; c.fillRect(8, H - 26, W - 16, 14);
+    c.fillStyle = '#C62E35'; c.fillRect(8, H - 26, (W - 16) * lv, 14);
+    const f = $('#pFinger'); f.textContent = S.finger ? 'Finger: on camera' : 'Finger: not detected'; f.className = 'pill ' + (S.finger ? 'ok' : 'no');
+    const mic = $('#pMic'); mic.textContent = S.level > 0.0002 ? 'Microphone: working' : 'Microphone: no sound'; mic.className = 'pill ' + (S.level > 0.0002 ? 'ok' : 'no');
+    requestAnimationFrame(draw);
+  };
+  requestAnimationFrame(draw);
+}
+
+// ---------- results ----------
+let R = null, RAW = null;
+const C = { red: '#C62E35', blue: '#2B5FC2', ink: '#0E1A2B', soft: '#6B7280', line: '#E4E0D7', orange: '#D9731A', grid: '#EFECE5', acc: '#3F7D6E' };
+function prepCanvas(cv, h) {
+  const dpr = Math.min(3, devicePixelRatio || 1), w = cv.clientWidth || 600;
+  cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); cv.style.height = h + 'px';
+  const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { c, w, h };
+}
+function robustAmp(arr) { let a = DSP.pct(Array.from(arr, Math.abs), 0.99); return a > 0 ? a : 1; }
+
+function drawRecording(c, X, Y, W, H, r, t0, t1, fontPx = 12) {
+  c.save(); c.translate(X, Y);
+  c.fillStyle = '#FFFFFF'; c.fillRect(0, 0, W, H);
+  const padL = 8, padR = 8, axisH = fontPx + 10, hasAcc = !!(r.acc && r.acc.y);
+  const usable = H - axisH;
+  const lanes = hasAcc ? [0.44, 0.38, 0.18] : [0.55, 0.45];
+  const pcgL = { y: 0, h: usable * lanes[0] }, ppgL = { y: usable * lanes[0], h: usable * lanes[1] }, accL = hasAcc ? { y: usable * (lanes[0] + lanes[1]), h: usable * lanes[2] } : null;
+  const pw = W - padL - padR, X0 = padL, xt = t => X0 + (t - t0) / (t1 - t0) * pw;
+  // grid
+  c.strokeStyle = C.grid; c.lineWidth = 1; c.fillStyle = C.soft; c.font = `${fontPx}px system-ui,Arial,sans-serif`; c.textBaseline = 'top';
+  for (let s = Math.ceil(t0 / 1000); s <= t1 / 1000; s++) {
+    const x = xt(s * 1000); c.beginPath(); c.moveTo(x, 0); c.lineTo(x, usable); c.stroke();
+    if (x < W - 34) c.fillText(s + ' s', x + 3, usable + 4);
+  }
+  for (const L of [ppgL, accL]) if (L) { c.strokeStyle = C.line; c.beginPath(); c.moveTo(0, L.y); c.lineTo(W, L.y); c.stroke(); }
+  // PCG min/max per pixel
+  const P = r.pcg;
+  if (P) {
+    const amp = r._pcgAmp || (r._pcgAmp = robustAmp(P.x)), mid = pcgL.y + pcgL.h * 0.55, half = pcgL.h * 0.4;
+    c.strokeStyle = C.red; c.globalAlpha = 0.85; c.lineWidth = 1; c.beginPath();
+    for (let px = 0; px < pw; px++) {
+      const ta = t0 + px / pw * (t1 - t0), tb = t0 + (px + 1) / pw * (t1 - t0);
+      const i0 = Math.max(0, Math.floor((ta - P.t0) * P.fs / 1000)), i1 = Math.min(P.x.length - 1, Math.ceil((tb - P.t0) * P.fs / 1000));
+      if (i1 <= i0) continue;
+      let mn = Infinity, mx = -Infinity;
+      for (let i = i0; i <= i1; i++) { const v = P.x[i]; if (v < mn) mn = v; if (v > mx) mx = v; }
+      const y1 = mid - Math.max(-1.2, Math.min(1.2, mx / amp)) * half, y2 = mid - Math.max(-1.2, Math.min(1.2, mn / amp)) * half;
+      c.moveTo(X0 + px + 0.5, y1); c.lineTo(X0 + px + 0.5, Math.max(y2, y1 + 1));
+    }
+    c.stroke(); c.globalAlpha = 1;
+  }
+  // PPG line
+  const Q = r.ppg;
+  let ppgY = null;
+  if (Q && Q.y) {
+    const amp = r._ppgAmp || (r._ppgAmp = robustAmp(Q.y)), mid = ppgL.y + ppgL.h * 0.58, half = ppgL.h * 0.36;
+    ppgY = t => { const i = Math.round((t - Q.t0) / 10); const v = Q.y[Math.max(0, Math.min(Q.y.length - 1, i))]; return mid - Math.max(-1.3, Math.min(1.3, v / amp)) * half; };
+    c.strokeStyle = C.blue; c.lineWidth = 2; c.beginPath();
+    let first = true;
+    for (let px = 0; px <= pw; px += 1) {
+      const t = t0 + px / pw * (t1 - t0);
+      if (t < Q.t0 || t > Q.t0 + Q.y.length * 10) continue;
+      const y = ppgY(t); first ? c.moveTo(X0 + px, y) : c.lineTo(X0 + px, y); first = false;
+    }
+    c.stroke();
+  }
+  const inW = t => t >= t0 && t <= t1;
+  // pairs
+  for (const p of r.pairs || []) {
+    if (!inW(p.s1) && !inW(p.ft)) continue;
+    c.globalAlpha = p.valid ? 1 : 0.3;
+    if (ppgY) { c.strokeStyle = '#8A94A6'; c.setLineDash([4, 4]); c.lineWidth = 1.2; c.beginPath(); c.moveTo(xt(p.s1), pcgL.y + pcgL.h * 0.95); c.lineTo(xt(p.ft), ppgY(p.ft)); c.stroke(); c.setLineDash([]); }
+    c.fillStyle = C.red; c.beginPath(); c.arc(xt(p.s1), pcgL.y + pcgL.h * 0.14 + 6, 4.5, 0, 7); c.fill();
+    if (p.s2 != null) { c.fillStyle = C.ink; c.beginPath(); c.arc(xt(p.s2), pcgL.y + pcgL.h * 0.14 + 6, 3.5, 0, 7); c.fill(); }
+    if (ppgY) { const x = xt(p.ft), y = ppgY(p.ft); c.fillStyle = C.blue; c.beginPath(); c.moveTo(x, y - 7); c.lineTo(x - 6, y + 5); c.lineTo(x + 6, y + 5); c.closePath(); c.fill(); }
+    c.globalAlpha = 1;
+  }
+  if (!(r.pairs && r.pairs.length) && r.pcgOnly) {
+    c.fillStyle = C.red;
+    for (const t of r.pcgOnly.s1) if (inW(t)) { c.beginPath(); c.arc(xt(t), pcgL.y + pcgL.h * 0.14 + 6, 4.5, 0, 7); c.fill(); }
+  }
+  if (ppgY && !(r.pairs && r.pairs.length) && Q.beats) {
+    c.fillStyle = C.blue;
+    for (const b of Q.beats) if (inW(b.ft)) { const x = xt(b.ft), y = ppgY(b.ft); c.beginPath(); c.moveTo(x, y - 7); c.lineTo(x - 6, y + 5); c.lineTo(x + 6, y + 5); c.closePath(); c.fill(); }
+  }
+  // beats heard without a pulse wave
+  for (const d of r.deficits || []) {
+    if (!inW(d.t)) continue;
+    const x = xt(d.t);
+    c.strokeStyle = C.orange; c.lineWidth = 2; c.setLineDash([3, 4]); c.beginPath(); c.moveTo(x, pcgL.y + 18); c.lineTo(x, ppgL.y + ppgL.h); c.stroke(); c.setLineDash([]);
+    c.fillStyle = C.orange; c.beginPath(); c.arc(x, pcgL.y + pcgL.h * 0.14 + 6, 6, 0, 7); c.fill();
+    c.font = `700 ${fontPx}px system-ui,Arial,sans-serif`; c.fillText('no pulse', Math.min(x + 6, W - 60), ppgL.y + ppgL.h - fontPx - 6);
+  }
+  // accelerometer
+  if (accL) {
+    const A = r.acc, amp = r._accAmp || (r._accAmp = robustAmp(A.y)), mid = accL.y + accL.h * 0.6, half = accL.h * 0.3;
+    c.strokeStyle = C.acc; c.lineWidth = 1.5; c.beginPath(); let first = true;
+    for (let px = 0; px <= pw; px += 1) {
+      const t = t0 + px / pw * (t1 - t0), i = Math.round((t - A.t0) * A.fs / 1000);
+      if (i < 0 || i >= A.y.length) continue;
+      const y = mid - Math.max(-1.3, Math.min(1.3, A.y[i] / amp)) * half; first ? c.moveTo(X0 + px, y) : c.lineTo(X0 + px, y); first = false;
+    }
+    c.stroke();
+  }
+  c.font = `600 ${fontPx}px system-ui,Arial,sans-serif`; c.textBaseline = 'top';
+  const lab = (t, yy) => { const tw = c.measureText(t).width; c.fillStyle = 'rgba(255,255,255,0.88)'; c.fillRect(padL, yy, tw + 8, fontPx + 6); c.fillStyle = C.soft; c.fillText(t, padL + 4, yy + 3); };
+  lab('Heart sounds (microphone)', pcgL.y); lab('Pulse wave (camera)', ppgL.y + 1);
+  if (accL) lab('Accelerometer (experimental)', accL.y + 1);
+  c.restore();
+}
+
+function drawEnsemble(c, X, Y, W, H, r, fontPx = 12) {
+  c.save(); c.translate(X, Y);
+  c.fillStyle = '#FFFFFF'; c.fillRect(0, 0, W, H);
+  const E = r.ens;
+  if (!E || !r.timing) { c.fillStyle = C.soft; c.font = `${fontPx + 2}px system-ui,Arial,sans-serif`; c.fillText('The average cycle needs both channels.', 10, H / 2); c.restore(); return; }
+  const tMin = -800, tMax = 400, pad = 10, pw = W - 2 * pad, xt = tau => pad + (tau - tMin) / (tMax - tMin) * pw;
+  const top = fontPx + 14, laneH = (H - top - fontPx - 16) / 2;
+  const norm = a => { let mx = 0; for (const v of a) mx = Math.max(mx, Math.abs(v)); return mx || 1; };
+  // PCG envelope (filled)
+  const pm = norm(E.pcg);
+  c.fillStyle = 'rgba(198,46,53,0.22)'; c.strokeStyle = C.red; c.lineWidth = 2; c.beginPath();
+  c.moveTo(xt(tMin), top + laneH);
+  E.pcg.forEach((v, j) => c.lineTo(xt(tMin + j * E.step), top + laneH - Math.max(0, v / pm) * laneH * 0.9));
+  c.lineTo(xt(tMax), top + laneH); c.closePath(); c.fill(); c.stroke();
+  // PPG
+  if (E.ppg) {
+    let mn = Infinity, mx = -Infinity; for (const v of E.ppg) { mn = Math.min(mn, v); mx = Math.max(mx, v); }
+    const sc = mx - mn || 1, y0 = top + laneH + 8;
+    c.strokeStyle = C.blue; c.lineWidth = 2.5; c.beginPath();
+    E.ppg.forEach((v, j) => { const x = xt(tMin + j * E.ppgStep), y = y0 + laneH - (v - mn) / sc * laneH * 0.9; j ? c.lineTo(x, y) : c.moveTo(x, y); });
+    c.stroke();
+  }
+  const T = r.timing, xs1 = xt(T.ta), xs2 = xt(T.tb), x0 = xt(0);
+  const vline = (x, col, label, ly = 2) => { c.strokeStyle = col; c.lineWidth = 1.5; c.setLineDash([5, 4]); c.beginPath(); c.moveTo(x, top - 4); c.lineTo(x, H - fontPx - 8); c.stroke(); c.setLineDash([]); c.fillStyle = col; c.font = `700 ${fontPx}px system-ui,Arial,sans-serif`; c.textBaseline = 'top'; c.fillText(label, Math.min(x + 4, W - 50), ly); };
+  vline(xs1, C.red, 'S1'); vline(xs2, C.ink, 'S2'); vline(x0, C.blue, 'pulse', top + laneH + 10);
+  // brackets
+  c.textBaseline = 'alphabetic';
+  const br = (xa, xb, y, txt, col) => { c.strokeStyle = col; c.lineWidth = 1.5; c.beginPath(); c.moveTo(xa, y - 5); c.lineTo(xa, y); c.lineTo(xb, y); c.lineTo(xb, y - 5); c.stroke(); c.fillStyle = col; c.font = `600 ${fontPx}px system-ui,Arial,sans-serif`; const tw = c.measureText(txt).width; c.fillText(txt, Math.max(2, Math.min(W - tw - 2, (xa + xb) / 2 - tw / 2)), y + fontPx + 3); };
+  const m = r.metrics;
+  br(xs1, x0, H - fontPx - 8, `S1→pulse ${fmt(m.delayMed)} ms`, C.ink);
+  c.restore();
+}
+
+function tile(k, v, unit, note, cls = '') { return `<div class="tile ${cls}"><div class="k">${k}</div><div class="v">${v}${unit ? `<small>${unit}</small>` : ''}</div>${note ? `<div class="n">${note}</div>` : ''}</div>`; }
+const TIPS = {
+  ppg_none: 'No pulse wave found. Cover the camera fully with your fingertip without pressing, and keep your hand still. With the rear camera the flashlight must be on.',
+  ppg_unstable: 'The pulse signal is unstable. Rest your finger more lightly and stay still.',
+  pcg_none: 'No audio was recorded. Check the microphone permission.',
+  pcg_weak: 'Heart sounds are not clear. Keep the microphone in full contact with bare skin, try a slightly different spot (below the left nipple or the left edge of the sternum), and keep the room quiet.',
+};
+function openResult(raw) {
+  RAW = raw;
+  try { R = DSP.analyze(raw); } catch (e) { return homeErr('Analysis error: ' + e.message); }
+  const m = R.metrics;
+  if (raw.kind === 'live' && R.label !== 'poor') {
+    const h = store.get('urek.hist', []);
+    h.push({ ts: raw.created, grip: raw.mode, cam: raw.cam, label: R.label, score: R.score, hrPPG: m.hrPPG, hrPCG: m.hrPCG, delay: m.delayMed, s1s2: m.s1s2Med, def: m.deficitN, cv: m.rrCV });
+    store.set('urek.hist', h.slice(-200));
+    R._saved = true;
+  }
+  show('res');
+  $('#resBanner').innerHTML = raw.kind === 'sim' ? '<div class="banner sim">SIMULATION: not a real measurement, synthetic data for demonstration.</div>'
+    : raw.kind === 'file' ? `<div class="banner file">Recording opened from file: ${esc(new Date(raw.created).toLocaleString('en-GB'))}</div>` : '';
+  const lab = { good: 'Signal quality: good', fair: 'Signal quality: fair', poor: 'Weak signal: please measure again' }[R.label];
+  $('#resBadge').innerHTML = `<div class="badge ${R.label}"><span class="dot"></span><span>${lab} (${R.score}/100)</span></div>`;
+  const sf = Number.isFinite(m.systFrac) ? `${fmt(m.systFrac * 100)}% of the heart cycle` : '';
+  $('#tiles').innerHTML = [
+    tile('Pulse (camera)', fmt(m.hrPPG), 'bpm', R.ppg.ok ? `${R.ppg.beats.length} pulse waves` : 'no signal', 'blue'),
+    tile('Heartbeat (sound)', fmt(m.hrPCG), 'bpm', R.quality.pcgOk ? 'from S1' : (R.pcgOnly ? 'sound-only analysis' : 'sounds unclear'), 'red'),
+    tile('S1 → pulse', fmt(m.delayMed), 'ms', Number.isFinite(m.delayIQR) ? `relative, spread ±${fmt(m.delayIQR / 2)} ms` : 'relative measure'),
+    tile('Systole (S1–S2)', fmt(m.s1s2Med), 'ms', sf),
+    tile('Beats without pulse', String(m.deficitN || 0), '', m.deficitN ? 'heard, but no pulse at the finger' : 'none detected', m.deficitN ? 'orange' : ''),
+    tile('Rhythm variability', fmt(m.rrCV * 100, 1), '%', 'variation of beat-to-beat intervals'),
+  ].join('');
+  const dur = Math.max(R.durS || 0, raw.ppg && raw.ppg.t && raw.ppg.t.length ? raw.ppg.t[raw.ppg.t.length - 1] / 1000 : 0);
+  R._dur = dur;
+  const wr = $('#winR'); wr.max = String(Math.max(0, dur - 6).toFixed(1)); wr.value = String(Math.min(Number(wr.max), 2));
+  drawMain();
+  const E = R.ens;
+  $('#ensFig').style.display = E && R.timing ? '' : 'none';
+  if (E && R.timing) {
+    const d = prepCanvas($('#ensCv'), 190); drawEnsemble(d.c, 0, 0, d.w, d.h, R);
+    $('#ensLegend').innerHTML = `Average heart cycle (${E.n} beats, aligned to pulse arrival): <b class="r">red</b> area is heart-sound energy, <b class="b">blue</b> line is the pulse wave. S1–S2: ${fmt(m.s1s2Med)} ms.`;
+  }
+  $('#tipsBox').innerHTML = R.tips.length ? `<div class="card"><h3>For the next measurement</h3><ul class="tips">${R.tips.map(t => `<li>${TIPS[t] || t}</li>`).join('')}</ul></div>` : '';
+  renderBaseline();
+}
+function drawMain() {
+  if (!R) return;
+  const t0 = Number($('#winR').value) * 1000, t1 = t0 + Math.min(6000, R._dur * 1000);
+  const d = prepCanvas($('#mainCv'), R.acc && R.acc.y ? 300 : 260);
+  drawRecording(d.c, 0, 0, d.w, d.h, R, t0, t1);
+}
+$('#winR').addEventListener('input', drawMain);
+let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if ($('#res').classList.contains('on')) { drawMain(); if (R && R.ens && R.timing) { const d = prepCanvas($('#ensCv'), 190); drawEnsemble(d.c, 0, 0, d.w, d.h, R); } } if ($('#hist').classList.contains('on')) renderHist(); }, 150); });
+
+function baselineFor(grip, cam, excludeLast) {
+  let h = store.get('urek.hist', []).filter(x => x.grip === grip && x.cam === cam);
+  if (excludeLast) h = h.slice(0, -1);
+  const st = k => { const a = h.map(x => x[k]).filter(Number.isFinite); return a.length >= 3 ? { m: DSP.mean(a), sd: DSP.std(a), n: a.length } : null; };
+  return { n: h.length, hr: st('hrPPG'), delay: st('delay'), s1s2: st('s1s2') };
+}
+function renderBaseline() {
+  const box = $('#baseBox');
+  if (RAW.kind !== 'live') { box.innerHTML = '<h3>Personal baseline</h3><p class="hint">The personal baseline is calculated only from real measurements made on this phone.</p>'; return; }
+  const b = baselineFor(RAW.mode, RAW.cam, !!R._saved), m = R.metrics;
+  const rows = [['Pulse', m.hrPPG, b.hr, 'bpm', 0], ['S1 → pulse', m.delayMed, b.delay, 'ms', 0], ['Systole (S1–S2)', m.s1s2Med, b.s1s2, 'ms', 0]];
+  if (!b.hr && !b.delay) {
+    box.innerHTML = `<h3>Personal baseline</h3><p class="hint">A baseline needs at least 3 good-quality measurements with the same grip and camera (so far: ${b.n}). Measure at the same time every day.</p>`;
+    return;
+  }
+  box.innerHTML = `<h3>Compared with your baseline</h3><table class="cmp"><tr><th>Measure</th><th>Now</th><th>Baseline (mean ± SD)</th><th>Status</th></tr>${rows.map(([k, v, s, u, d]) => {
+    if (!s || !Number.isFinite(v)) return `<tr><td>${k}</td><td class="num">${fmt(v, d)} ${u}</td><td class="num">—</td><td>not enough data</td></tr>`;
+    const z = (v - s.m) / Math.max(s.sd || 0, s.m * 0.03, 1e-6), ok = Math.abs(z) < 2;
+    return `<tr><td>${k}</td><td class="num">${fmt(v, d)} ${u}</td><td class="num">${fmt(s.m, d)} ± ${fmt(s.sd, d)}</td><td class="${ok ? 'st-ok' : 'st-dev'}">${ok ? 'within baseline' : 'differs from baseline: watch the trend'}</td></tr>`;
+  }).join('')}</table><p class="hint">A single measurement is not a basis for decisions: the trend over several days matters.</p>`;
+}
+
+// ---------- listen ----------
+let playing = null;
+function play(rate) {
+  if (!R || !R.pcg) return;
+  try {
+    if (playing) { playing.stop(); playing = null; return; }
+    const AC = window.AudioContext || window.webkitAudioContext, ac = new AC(), x = R.pcg.x, up = 4, out = new Float32Array(x.length * up);
+    for (let i = 0; i < out.length; i++) { const p = i / up, k = Math.floor(p), f = p - k; out[i] = 0.9 * (k + 1 < x.length ? x[k] + (x[k + 1] - x[k]) * f : x[k]); }
+    const buf = ac.createBuffer(1, out.length, 16000); buf.getChannelData(0).set(out);
+    const s = ac.createBufferSource(); s.buffer = buf; s.playbackRate.value = rate; s.connect(ac.destination);
+    s.onended = () => { playing = null; ac.close().catch(() => { }); };
+    s.start(); playing = s;
+  } catch (e) { }
+}
+$('#bPlay').onclick = () => play(1);
+$('#bPlay2').onclick = () => play(2);
+
+// ---------- save / report / share ----------
+const stamp = () => { const d = new Date(RAW && RAW.created ? RAW.created : Date.now()), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`; };
+function download(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); }
+$('#bSave').onclick = () => { if (RAW) download(new Blob([DSP.serialize(RAW)], { type: 'application/json' }), `ureknebz-${stamp()}.json`); };
+function reportCanvas() {
+  const W = 1080, H = 1500, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const c = cv.getContext('2d'), m = R.metrics, F = 'system-ui,Arial,sans-serif';
+  c.fillStyle = '#F6F5F1'; c.fillRect(0, 0, W, H);
+  c.fillStyle = C.ink; c.font = `800 52px ${F}`; c.fillText('ÜrəkNəbz', 60, 96);
+  c.fillStyle = C.soft; c.font = `500 26px ${F}`; c.fillText('Measurement report · ' + new Date(RAW.created).toLocaleString('en-GB'), 60, 140);
+  let y = 180;
+  if (RAW.kind === 'sim') { c.fillStyle = '#6B4300'; c.font = `700 26px ${F}`; c.fillText('SIMULATION: not a real measurement', 60, y + 10); y += 40; }
+  const qcol = { good: C.acc, fair: '#A86A12', poor: C.red }[R.label];
+  c.fillStyle = qcol; c.font = `700 30px ${F}`; c.fillText({ good: 'Signal quality: good', fair: 'Signal quality: fair', poor: 'Weak signal' }[R.label] + ` (${R.score}/100)`, 60, y + 20);
+  y += 60;
+  const items = [['Pulse (camera)', fmt(m.hrPPG) + ' bpm'], ['Heartbeat (sound)', fmt(m.hrPCG) + ' bpm'], ['S1 → pulse (relative)', fmt(m.delayMed) + ' ms'], ['Systole (S1–S2)', fmt(m.s1s2Med) + ' ms'], ['Beats without pulse', String(m.deficitN || 0)], ['Rhythm variability', fmt(m.rrCV * 100, 1) + ' %']];
+  items.forEach(([k, v], i) => {
+    const cx = 60 + (i % 3) * 330, cy = y + Math.floor(i / 3) * 130;
+    c.fillStyle = '#FFFFFF'; c.fillRect(cx, cy, 310, 112); c.strokeStyle = '#DDD9CF'; c.strokeRect(cx + .5, cy + .5, 309, 111);
+    c.fillStyle = C.soft; c.font = `600 22px ${F}`; c.fillText(k, cx + 18, cy + 36);
+    c.fillStyle = C.ink; c.font = `800 40px ${F}`; c.fillText(v, cx + 18, cy + 88);
+  });
+  y += 280;
+  const t0 = Number($('#winR').value) * 1000;
+  drawRecording(c, 60, y, W - 120, 520, R, t0, t0 + Math.min(6000, R._dur * 1000), 20);
+  y += 550;
+  if (R.ens && R.timing) { drawEnsemble(c, 60, y, W - 120, 300, R, 20); y += 330; }
+  c.fillStyle = C.soft; c.font = `500 22px ${F}`;
+  const yy = Math.min(H - 70, y + 20); c.fillText('Research prototype. Not a medical device and does not diagnose.', 60, yy); c.fillText('The S1 → pulse delay is device-relative: compare only over time on the same phone.', 60, yy + 32);
+  return cv;
+}
+$('#bPng').onclick = () => { if (R) reportCanvas().toBlob(b => b && download(b, `ureknebz-report-${stamp()}.png`), 'image/png'); };
+$('#bShare').onclick = () => {
+  if (!R) return;
+  reportCanvas().toBlob(async b => {
+    if (!b) return;
+    const f = new File([b], `ureknebz-report-${stamp()}.png`, { type: 'image/png' });
+    try {
+      if (navigator.canShare && navigator.canShare({ files: [f] })) await navigator.share({ files: [f], title: 'ÜrəkNəbz report', text: 'ÜrəkNəbz measurement report (research prototype)' });
+      else download(b, f.name);
+    } catch (e) { }
+  }, 'image/png');
+};
+
+// ---------- history ----------
+function renderHist() {
+  const h = store.get('urek.hist', []);
+  const tb = $('#histTbl');
+  tb.innerHTML = `<tr><th>Date</th><th>Grip</th><th>Quality</th><th>Pulse</th><th>S1→pulse</th><th>S1–S2</th><th>No pulse</th></tr>` + (h.length ? h.slice().reverse().map(x =>
+    `<tr><td>${esc(new Date(x.ts).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }))}</td><td>${esc(x.grip)} · ${x.cam === 'front' ? 'front' : 'rear'}</td><td>${x.label === 'good' ? 'good' : 'fair'}</td><td class="num">${fmt(x.hrPPG)}</td><td class="num">${fmt(x.delay)} ms</td><td class="num">${fmt(x.s1s2)} ms</td><td class="num">${x.def || 0}</td></tr>`).join('')
+    : `<tr><td colspan="7">No measurements yet. Every real measurement with quality better than “poor” will appear here.</td></tr>`);
+  const d = prepCanvas($('#histCv'), 180), c = d.c, W = d.w, H = d.h;
+  c.fillStyle = '#FFFFFF'; c.fillRect(0, 0, W, H);
+  const pts = h.filter(x => Number.isFinite(x.delay) || Number.isFinite(x.hrPPG));
+  if (pts.length < 2) { c.fillStyle = C.soft; c.font = '14px system-ui,Arial,sans-serif'; c.fillText('A trend needs at least 2 measurements.', 12, H / 2); return; }
+  const line = (key, col, y0, hh) => {
+    const a = pts.map(x => x[key]).filter(Number.isFinite); if (a.length < 2) return;
+    const mn = Math.min(...a), mx = Math.max(...a), sc = mx - mn || 1;
+    c.strokeStyle = col; c.fillStyle = col; c.lineWidth = 2; c.beginPath();
+    pts.forEach((x, i) => { if (!Number.isFinite(x[key])) return; const X = 16 + i / (pts.length - 1) * (W - 32), Y = y0 + hh - (x[key] - mn) / sc * hh; c.lineTo(X, Y); });
+    c.stroke();
+    pts.forEach((x, i) => { if (!Number.isFinite(x[key])) return; const X = 16 + i / (pts.length - 1) * (W - 32), Y = y0 + hh - (x[key] - mn) / sc * hh; c.beginPath(); c.arc(X, Y, 3.5, 0, 7); c.fill(); });
+    c.font = '600 12px system-ui,Arial,sans-serif'; c.fillText(`${fmt(mn)}–${fmt(mx)}`, W - 80, y0 + 2);
+  };
+  line('delay', C.red, 14, 64); line('hrPPG', C.blue, 100, 64);
+}
+$('#bHist').onclick = () => { show('hist'); renderHist(); };
+$('#bHistBack').onclick = () => show('home');
+function askClear() {
+  $('#clearBox').innerHTML = `<div class="card"><p>Delete the whole history? This cannot be undone.</p><div class="row2"><button class="btn main" id="bYes">Yes, delete</button><button class="btn sec" id="bNo">Cancel</button></div></div>`;
+  $('#bYes').onclick = () => { store.set('urek.hist', []); resetClear(); renderHist(); };
+  $('#bNo').onclick = resetClear;
+}
+function resetClear() { $('#clearBox').innerHTML = '<button class="btn ghost" id="bClear">Clear history</button>'; $('#bClear').onclick = askClear; }
+$('#bClear').onclick = askClear;
+
+// ---------- wiring ----------
+$('#bStart').onclick = () => startMeasure();
+$('#bStop').onclick = () => { if (S) S.abort = true; };
+$('#bAgain').onclick = () => startMeasure();
+$('#bHome').onclick = () => show('home');
+$('#bDemo').onclick = () => openResult(DSP.simulate({ seed: (Math.random() * 1e9) | 0, hr: 64 + Math.round(Math.random() * 16) }));
+$('#bOpen').onclick = () => $('#fileIn').click();
+$('#fileIn').onchange = async e => {
+  const f = e.target.files && e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  try { openResult(DSP.deserialize(await f.text())); } catch (err) { homeErr('Could not read the file: it is not an ÜrəkNəbz recording.'); }
+};
+})();
+</script>
+</body>
+</html>

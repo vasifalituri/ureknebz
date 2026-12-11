@@ -1,0 +1,36 @@
+# ÜrəkNəbz: project rules
+
+## Language
+- Talk to the user (the founder) in **Russian**: simply, without jargon. He is a medical student, not a programmer. Give exact steps: which button to press and what he should see.
+- Everything in the project is in **English**: app interface, code, comments, commit messages, docs. The founder prepares the Azerbaijani pitch deck himself.
+
+## What this is
+A research prototype. A smartphone records heart sounds (microphone over the cardiac apex) and the fingertip pulse wave (finger on the camera) at the same time. The app pairs every heartbeat with its own pulse wave, measures intervals (S1→pulse, S1–S2) and compares them with the person's own baseline.
+Target use case: home monitoring after discharge for heart failure.
+
+## Files
+- `dsp.js`: signal processing. No dependencies; runs in the browser and in Node.
+- `index.src.html`: the interface. The build inlines `dsp.js` at the `/*DSP_INLINE*/` marker.
+- `build.mjs` builds `index.html`: one static file, which is what gets published.
+- `test.js`: regression tests on simulated data with a known answer (exit code 1 on failure).
+
+## Commands
+- `npm run build` builds `index.html`.
+- `npm test` runs the tests.
+- After any change to `dsp.js` or `index.src.html`, build and test. Never commit with failing tests.
+
+## Hard rules
+1. No diagnoses anywhere in the interface or texts. Use "observation", "trend", "differs from your baseline", never "heart failure detected". The disclaimer "Research prototype, does not diagnose" is always visible.
+2. Simulated data is always clearly labelled (SIMULATION). Never present synthetic data as real, and never invent result numbers.
+3. Poor signal means no numbers: only "please measure again" plus a tip on what to fix.
+4. Data never leaves the phone: no servers, analytics or external requests from the app. Storage is localStorage, IndexedDB and files the user saves himself.
+5. Camera and microphone work only over HTTPS (GitHub Pages) or on localhost.
+6. Keep standard medical terms (S1, S2, PPG, systole, bpm).
+7. The app stays one static file with no frameworks unless there is a strong reason.
+8. The S1→pulse delay includes this phone's camera and microphone latency. Show it as a relative value and compare it only on the same device.
+9. Emergency numbers in Azerbaijan: 103 (ambulance) and 112.
+
+## Risks to check on a real phone
+- The microphone and the OS audio processing may cut low frequencies, while S1 and S2 sit roughly at 20–150 Hz. We request `echoCancellation`, `noiseSuppression` and `autoGainControl` = false. Check with `track.getSettings()` what was actually applied.
+- iOS Safari cannot turn on the flashlight from the browser and cannot light the area next to the front camera. Android + Chrome is the priority.
+- Needs getUserMedia, AudioWorklet and requestVideoFrameCallback (the last two have fallbacks).
