@@ -123,7 +123,7 @@ ol.steps{margin:0;padding-left:22px}ol.steps li{margin:0 0 8px;font-size:15px}
 </div>
 
 <div class="wrap">
-<header class="top"><div class="logo">Ürək<span>Nəbz</span></div><div class="ver">research prototype v0.5.2</div></header>
+<header class="top"><div class="logo">Ürək<span>Nəbz</span></div><div class="ver">research prototype v0.5.3</div></header>
 
 <section id="home" class="view on">
   <h1>Heart sounds + pulse wave</h1>
@@ -1166,7 +1166,7 @@ if (typeof module !== 'undefined') module.exports = DSP;
 (() => {
 'use strict';
 const $ = s => document.querySelector(s);
-const APP_VER = '0.5.2';
+const APP_VER = '0.5.3';
 const views = ['home', 'rec', 'res', 'hist', 'diag', 'tset', 'tres', 'stage'];
 function show(id) { if (id !== 'diag' && D) stopDiag(); for (const v of views) $('#' + v).classList.toggle('on', v === id); if (id !== 'rec') window.scrollTo(0, 0); }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -1879,7 +1879,7 @@ bindSeg('#segLock', 'lockExp', x => x === 'on');
 bindSeg('#segLockH', 'lockExp', x => x === 'on');
 bindSeg('#segLight', 'light', x => x);
 bindSeg('#segLightH', 'light', x => x);
-bindSeg('#segFps', 'fps', x => +x);
+bindSeg('#segFps', 'fps', x => +x, set, () => { $('#fpsCaps').textContent = `Now ${set.fps} frames per second will be requested: tap “Restart diagnostics” to apply it.`; });
 async function exposureLock(d, on) {
   const vt = d.stream && d.stream.getVideoTracks()[0];
   if (!vt || !vt.getCapabilities) return { locked: false };
