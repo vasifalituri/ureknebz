@@ -123,7 +123,7 @@ ol.steps{margin:0;padding-left:22px}ol.steps li{margin:0 0 8px;font-size:15px}
 </div>
 
 <div class="wrap">
-<header class="top"><div class="logo">Ürək<span>Nəbz</span></div><div class="ver">research prototype v0.5.4</div></header>
+<header class="top"><div class="logo">Ürək<span>Nəbz</span></div><div class="ver">research prototype v0.6.0</div></header>
 
 <section id="home" class="view on">
   <h1>Heart sounds + pulse wave</h1>
@@ -151,6 +151,9 @@ ol.steps{margin:0;padding-left:22px}ol.steps li{margin:0 0 8px;font-size:15px}
     <p class="lbl" style="margin-top:14px">5. Screen light colour (front camera)</p>
     <div class="seg" id="segLightH"><button data-v="white">White</button><button data-v="green">Green</button></div>
     <p class="hint">Green is recommended: on real recordings the camera found the pulse by itself only with green light.</p>
+    <p class="lbl" style="margin-top:14px">6. Measurement</p>
+    <div class="seg" id="segSeries"><button data-v="1">Single</button><button data-v="3">Series of 3</button></div>
+    <p class="hint">Series: one recording of 3 parts in a row without moving (3 × the duration above); the result is the mean of the parts, which makes S1 → pulse steadier. Not used in the technical test.</p>
   </div>
 
   <div class="card">
@@ -179,6 +182,16 @@ ol.steps{margin:0;padding-left:22px}ol.steps li{margin:0 0 8px;font-size:15px}
 .banner{border-radius:12px;padding:10px 14px;font-weight:700;font-size:15px;margin:8px 0}
 .banner.sim{background:#FFF1D6;color:#6B4300;border:1px solid #F0D29A}
 .banner.file{background:#E8EEF9;color:#1D3F80;border:1px solid #C6D4EE}
+.banner.alarm{background:#B3261E;color:#FFFFFF;border:1px solid #8C1D17;font-size:17px}
+.verdict{border-radius:14px;padding:12px 16px;margin:8px 0;border:1px solid var(--line)}
+.verdict b{font-size:18px}.verdict p{margin:6px 0 0}.verdict ul{margin:6px 0 0;padding-left:20px}
+.verdict .vnote{font-size:13.5px;opacity:.85}.verdict .vdisc{font-size:12.5px;opacity:.8}
+.verdict.green{background:#E6F2EA;color:#1E5A37;border-color:#B9DCC6}
+.verdict.yellow{background:#FFF6D6;color:#5C4500;border-color:#EBD58A}
+.verdict.orange{background:#FDE7D3;color:#6E3500;border-color:#F0B98A}
+.verdict.grey{background:#EEEDEA;color:#45474D}
+.tiles .grp{grid-column:1/-1;margin:6px 0 -4px;font-size:13px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--soft)}
+.tile.dev .v{font-size:16px;color:var(--soft)}
 .badge{display:flex;gap:10px;align-items:center;border-radius:14px;padding:12px 14px;font-weight:800;font-size:17px;margin:10px 0}
 .badge .dot{width:14px;height:14px;border-radius:7px;flex:none}
 .badge.good{background:#E6F2EA;color:#1E5A37}.badge.good .dot{background:var(--green)}
@@ -204,8 +217,25 @@ table.cmp td{border-bottom:1px solid var(--line);padding:7px 4px;vertical-align:
 table.cmp td.num{text-align:right;white-space:nowrap}
 .st-ok{color:var(--green);font-weight:700}.st-dev{color:var(--red);font-weight:700}
 </style>
+<section id="sym" class="view">
+  <h1>Before you measure</h1>
+  <p class="sub">Three quick questions about how you feel right now.</p>
+  <div id="symAlarm"></div>
+  <div class="card">
+    <p class="lbl">Chest pain right now?</p>
+    <div class="seg sq" data-k="chestPain"><button data-v="no">No</button><button data-v="yes">Yes</button></div>
+    <p class="lbl" style="margin-top:14px">Severe shortness of breath at rest?</p>
+    <div class="seg sq" data-k="breathless"><button data-v="no">No</button><button data-v="yes">Yes</button></div>
+    <p class="lbl" style="margin-top:14px">Fainted (lost consciousness) today?</p>
+    <div class="seg sq" data-k="fainted"><button data-v="no">No</button><button data-v="yes">Yes</button></div>
+  </div>
+  <button class="btn main" id="bSymGo" disabled>Continue to measurement</button>
+  <button class="btn ghost" id="bSymBack">Back</button>
+</section>
+
 <section id="res" class="view">
   <div id="resBanner"></div>
+  <div id="verdict"></div>
   <div id="resBadge"></div>
   <div class="tiles" id="tiles"></div>
   <div class="fig">
@@ -307,6 +337,12 @@ textarea.out{width:100%;height:160px;font:12px/1.4 ui-monospace,Consolas,monospa
     <p class="hint">Tap “10-second check”. A full-screen guide opens: place your finger and the phone, and the check starts by itself (3 beeps, then 10 s, then a double beep). Then tap “Copy report”.</p>
     <button class="btn main" id="bDiagCheck">10-second check</button>
     <div id="dCheck"></div>
+    <div class="card">
+      <h3>Finger only (15 s)</h3>
+      <p class="hint" style="margin-top:0">Phone flat on a table, finger on the camera, nothing else touching the phone. Shows the averaged pulse-wave shape next to the one from your last measurement in grip A, to check whether the heartbeat moving the phone changes the shape.</p>
+      <button class="btn sec" id="bFinger">Start finger-only test</button>
+      <div id="fingerBox"></div>
+    </div>
     <button class="btn sec" id="bDiagCopy">Copy report</button>
     <div id="dCopyMsg"></div>
   </div>
@@ -387,8 +423,8 @@ textarea.out{width:100%;height:160px;font:12px/1.4 ui-monospace,Consolas,monospa
 (() => {
 'use strict';
 const $ = s => document.querySelector(s);
-const APP_VER = '0.5.4';
-const views = ['home', 'rec', 'res', 'hist', 'diag', 'tset', 'tres', 'stage'];
+const APP_VER = '0.6.0';
+const views = ['home', 'sym', 'rec', 'res', 'hist', 'diag', 'tset', 'tres', 'stage'];
 function show(id) { if (id !== 'diag' && D) stopDiag(); for (const v of views) $('#' + v).classList.toggle('on', v === id); if (id !== 'rec') window.scrollTo(0, 0); }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 function showFatal(msg) {
@@ -407,7 +443,7 @@ const store = {
 
 // ---------- settings ----------
 let TEST = null; // technical-test context (volunteer code etc.) while test mode is active
-const set = Object.assign({ grip: 'A', cam: 'front', dur: 20, lockExp: false, light: 'green', fps: 30 }, store.get('urek.set', {}));
+const set = Object.assign({ grip: 'A', cam: 'front', dur: 20, lockExp: false, light: 'green', fps: 30, series: 1 }, store.get('urek.set', {}));
 const painters = [];
 function bindSeg(id, key, conv = x => x, obj = set, onChange) {
   const el = $(id);
@@ -701,10 +737,11 @@ async function startMeasure() {
   await sleep(250);
   if (set.lockExp) S.lockInfo = await exposureLock(S, true);
   S.recStart = performance.now(); S.recording = true; S.startRec();
-  const dur = set.dur * 1000;
+  const parts = !TEST && set.series === 3 ? 3 : 1, partMs = set.dur * 1000, dur = partMs * parts;
+  S.series = parts; S.partMs = partMs;
   while (performance.now() - S.recStart < dur && !S.abort) {
-    const left = Math.ceil((dur - (performance.now() - S.recStart)) / 1000);
-    setPhase('Recording: ' + left + ' s', 'Stay still and breathe normally.');
+    const el = performance.now() - S.recStart, left = Math.ceil((dur - el) / 1000);
+    setPhase(parts > 1 ? `Recording: part ${Math.min(parts, Math.floor(el / partMs) + 1)} of ${parts} · ${left} s` : 'Recording: ' + left + ' s', 'Stay still and breathe normally.');
     await sleep(200);
   }
   const recMs = performance.now() - S.recStart;
@@ -736,7 +773,7 @@ function buildRaw() {
   return {
     kind: 'live', created: new Date().toISOString(), mode: set.grip, cam: set.cam,
     device: (navigator.userAgent.match(/\(([^)]+)\)/) || [, ''])[1].slice(0, 80),
-    meta: Object.assign({ app: APP_VER, audioContextRate: S.ac.sampleRate, worklet: !!S.worklet, rvfc: 'requestVideoFrameCallback' in HTMLVideoElement.prototype, cameraFps: Math.round(fps * 10) / 10, dur: set.dur, screenLight: set.cam === 'front' ? set.light : null, exposureLock: set.lockExp ? (S.lockInfo || { locked: false }) : null }, S.info || {}, TEST ? { test: Object.assign({}, TEST) } : {}),
+    meta: Object.assign({ app: APP_VER, audioContextRate: S.ac.sampleRate, worklet: !!S.worklet, rvfc: 'requestVideoFrameCallback' in HTMLVideoElement.prototype, cameraFps: Math.round(fps * 10) / 10, dur: set.dur, series: S.series || 1, partMs: S.partMs || set.dur * 1000, symptoms: TEST ? null : SYM, screenLight: set.cam === 'front' ? set.light : null, exposureLock: set.lockExp ? (S.lockInfo || { locked: false }) : null }, S.info || {}, TEST ? { test: Object.assign({}, TEST) } : {}),
     pcg: { fs: 4000, t0: (S.t0audio ?? S.recStart) - S.recStart, data },
     ppg: { t: S.pt, r: S.pr, g: S.pg, grid: S.pgrid.some(x => x) ? S.pgrid : undefined },
     acc: S.at.length > 50 ? { t: S.at, z: S.az } : null,
@@ -853,6 +890,7 @@ async function startDiagInner() {
         const f = sampleFrame(cx, v);
         let gr = null; try { gr = frameGrid(gcx, v); } catch (e) { }
         d.red.push({ t, r: f.r, g: f.g, sd: f.sd, finger: f.finger, grid: gr }); d.finger = f.finger;
+        if (d.fo) d.fo.push({ t, r: f.r, g: f.g });
         while (d.red.length && d.red[0].t < t - 12000) d.red.shift();
       }
     } catch (e) { }
@@ -1039,6 +1077,61 @@ async function runCheck() {
   btn.textContent = 'Repeat 10-second check';
   try { navigator.vibrate && navigator.vibrate(150); } catch (e) { }
 }
+// ---------- finger only (diagnostics): does the heartbeat move the phone? ----------
+// Phone flat on a table, finger on the camera, 15 s, camera only. The averaged pulse-wave shape is compared with
+// the one from the last measurement in grip A: a feature present in both is not made by the phone moving on the chest.
+async function runFingerOnly() {
+  const d = D; if (!d) return;
+  const btn = $('#bFinger'), box = $('#fingerBox'), ov = $('#chk');
+  btn.disabled = true; box.innerHTML = '';
+  const front = d.cam === 'front', green = front && set.light === 'green';
+  $('#chkLight').style.display = front ? '' : 'none';
+  $('#chkLight').style.background = green ? '#00FF00' : '#FFFFFF';
+  $('#chkLight').style.color = green ? '#0B3D0B' : '';
+  $('#chkLight').textContent = green ? 'This green area lights up your finger' : 'This white area lights up your finger';
+  $('#chkHow').innerHTML = ['Put the phone flat on a table, screen up.', 'Rest your fingertip on the camera, lightly. Do not hold or touch the phone with anything else.', 'Keep the hand still for 15 seconds. The microphone is not used.'].map(x => `<li>${x}</li>`).join('');
+  $('#chkFinger').textContent = 'Finger only'; $('#chkFinger').className = 'pill';
+  $('#chkMic').textContent = 'Phone on the table'; $('#chkMic').className = 'pill';
+  const vid = $('#dVid'), home = vid.parentNode, next = vid.nextSibling;
+  $('#chkVidSlot').appendChild(vid); vid.play().catch(() => { });
+  const putBack = () => { home.insertBefore(vid, next); vid.play().catch(() => { }); };
+  ov.hidden = false; window.scrollTo(0, 0);
+  if (front && !isIOS && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => { });
+  const K = d.chk = { cancel: false }, alive = () => D === d && !K.cancel;
+  const ph = (a, b) => { $('#chkPhase').textContent = a; $('#chkSub').textContent = b || ''; };
+  const paint = () => { if (!alive() || ov.hidden) return; drawChk(d); requestAnimationFrame(paint); };
+  requestAnimationFrame(paint);
+  for (let t0 = performance.now(); alive() && performance.now() - t0 < 6000;) { ph('Place your finger: ' + Math.ceil((6000 - (performance.now() - t0)) / 1000), 'Phone flat on the table, fingertip lightly on the camera.'); await sleep(200); }
+  for (let k = 3; k >= 1 && alive(); k--) { ph('Hold still: ' + k, 'Do not touch the phone.'); beep(d.ac, 880, 0.12); await sleep(1000); }
+  d.fo = [];
+  const a = performance.now();
+  while (alive() && performance.now() - a < 15000) { ph('Recording: ' + Math.ceil((15000 - (performance.now() - a)) / 1000) + ' s', 'Hold still. Do not touch the phone.'); await sleep(200); }
+  const frames = d.fo || [], done = alive();
+  d.fo = null; ov.hidden = true; putBack();
+  try { if (document.fullscreenElement) await document.exitFullscreen(); } catch (e) { }
+  btn.disabled = false;
+  if (!done) { if (D === d) box.innerHTML = '<p class="hint">Cancelled.</p>'; return; }
+  beep(d.ac, 660, 0.12); beep(d.ac, 990, 0.16, 0.18);
+  const W = DSP.ppgWave({ t: frames.map(f => f.t), r: frames.map(f => f.r), g: frames.map(f => f.g) });
+  const A = store.get('urek.waveA', null), c = W.ok && A && A.w && A.w.ok ? DSP.waveCorr(W.y, A.w.y) : NaN;
+  d.fingerOnly = { at: new Date().toISOString(), screenLight: front ? set.light : null, frames: frames.length, wave: W.ok ? { n: W.n, hr: Math.round(W.hr * 10) / 10, step: W.step, tauMin: W.tauMin, y: W.y.map(v => Math.round(v * 1000) / 1000) } : { reason: W.reason }, gripA: A ? { at: A.at, cam: A.cam, light: A.light, y: A.w.y.map(v => Math.round(v * 1000) / 1000) } : null, correlation: Number.isFinite(c) ? Math.round(c * 100) / 100 : null };
+  if (!W.ok) { box.innerHTML = `<div class="card"><h3>Finger only: no clear pulse wave</h3><p class="hint">${esc(W.reason)}. Cover the camera completely, lightly, and keep the hand still. Then repeat.</p></div>`; return; }
+  box.innerHTML = `<div class="card"><h3>Finger only: pulse-wave shape</h3><canvas id="fingerCv" aria-label="Averaged pulse wave: finger only (blue) and last measurement in grip A (grey)"></canvas>
+    <p class="legend"><b class="b">Blue</b>: phone on the table, ${W.n} beats, ${fmt(W.hr)} bpm. ${A ? `<b>Grey</b>: last measurement in grip A (${esc(new Date(A.at).toLocaleString('en-GB'))}, ${esc(A.cam)} camera${A.light ? ', ' + esc(A.light) + ' light' : ''}).` : 'No measurement in grip A on this phone yet: make one, then repeat this test.'} Both are averaged over beats and aligned on the pulse rise (0 ms).</p>
+    ${Number.isFinite(c) ? `<p class="hint">Shape similarity: ${fmt(c, 2)} (1 = identical). If the same humps are there with the phone on the table, they are not made by the heartbeat moving the phone.</p>` : ''}
+    <p class="hint">Tap “Copy report” and send it: the report includes both shapes.</p></div>`;
+  const dd = prepCanvas($('#fingerCv'), 170);
+  drawWaves(dd.c, dd.w, dd.h, W, A && A.w && A.w.ok ? A.w : null);
+}
+function drawWaves(c, Wd, Hd, a, b) {
+  c.fillStyle = '#FFFFFF'; c.fillRect(0, 0, Wd, Hd);
+  const pad = 10, top = 8, h = Hd - 30, xt = tau => pad + (tau - a.tauMin) / ((a.y.length - 1) * a.step) * (Wd - 2 * pad);
+  c.strokeStyle = C.line || '#DDD9CF'; c.lineWidth = 1; c.fillStyle = C.soft; c.font = '12px system-ui,Arial,sans-serif'; c.textBaseline = 'top';
+  for (let tau = 0; tau <= 800; tau += 200) { const x = xt(tau); c.beginPath(); c.moveTo(x, top); c.lineTo(x, top + h); c.stroke(); c.fillText(tau + ' ms', Math.min(x + 3, Wd - 50), top + h + 4); }
+  const line = (w, col, width) => { c.strokeStyle = col; c.lineWidth = width; c.beginPath(); w.y.forEach((v, j) => { const x = xt(w.tauMin + j * w.step), y = top + h - v * h * 0.95; j ? c.lineTo(x, y) : c.moveTo(x, y); }); c.stroke(); };
+  if (b) line(b, '#9AA3AF', 2.5);
+  line(a, C.blue, 2.5);
+}
 // ---------- rear lens choice: phones with several rear cameras ----------
 // The browser's default rear camera can be a lens far from the flashlight. The user can pick the lens
 // next to the flashlight (or let the app find it); the choice is kept on this phone.
@@ -1105,6 +1198,7 @@ bindSeg('#segLock', 'lockExp', x => x === 'on');
 bindSeg('#segLockH', 'lockExp', x => x === 'on');
 bindSeg('#segLight', 'light', x => x);
 bindSeg('#segLightH', 'light', x => x);
+bindSeg('#segSeries', 'series', x => +x);
 bindSeg('#segFps', 'fps', x => +x, set, () => { $('#fpsCaps').textContent = `Now ${set.fps} frames per second will be requested: tap “Restart diagnostics” to apply it.`; });
 async function exposureLock(d, on) {
   const vt = d.stream && d.stream.getVideoTracks()[0];
@@ -1207,6 +1301,7 @@ function diagReport() {
     timestampSource: d.tsSource || null,
     devices: d.devices || null,
     check10s: d.check ? pack(d.check) : null,
+    fingerOnly: d.fingerOnly ? Object.assign({}, d.fingerOnly, { trace: { wave: d.fingerOnly.wave, gripA: d.fingerOnly.gripA } }, { wave: undefined, gripA: undefined }) : null,
     last10s: pack(winStats(d, performance.now() - 10000, performance.now())),
   };
 }
@@ -1376,9 +1471,21 @@ function openResult(raw) {
   try { R = DSP.analyze(raw); } catch (e) { return homeErr('Analysis error: ' + e.message); }
   const m = R.metrics;
   const isTest = raw.kind === 'live' && !!TEST;
-  if (raw.kind === 'live' && !isTest && R.label !== 'poor') {
+  // series: the recording is analysed in its parts; the values shown and stored are the mean of the parts
+  const nPart = raw.meta && raw.meta.series > 1 ? raw.meta.series : 1;
+  R._series = null;
+  if (nPart > 1) {
+    const pm = raw.meta.partMs, parts = [];
+    for (let k = 0; k < nPart; k++) { try { parts.push(DSP.analyze(DSP.sliceRaw(raw, k * pm, (k + 1) * pm))); } catch (e) { parts.push({ label: 'poor', metrics: {} }); } }
+    R._series = { parts, sum: DSP.seriesSummary(parts) };
+  }
+  const SER = R._series, V = SER ? Object.assign({}, m, SER.sum.metrics) : m, LBL = SER ? SER.sum.label : R.label;
+  R._V = V; R._LBL = LBL;
+  // shape of the pulse wave in grip A, for the finger-only check in diagnostics
+  if (raw.kind === 'live' && raw.mode === 'A' && LBL !== 'poor') { try { const w = DSP.ppgWave(raw.ppg); if (w.ok) store.set('urek.waveA', { at: raw.created, cam: raw.cam, light: raw.meta && raw.meta.screenLight, w: { ok: true, tauMin: w.tauMin, step: w.step, y: w.y.map(v => Math.round(v * 1000) / 1000) } }); } catch (e) { } }
+  if (raw.kind === 'live' && !isTest && LBL !== 'poor') {
     const h = store.get('urek.hist', []);
-    h.push({ ts: raw.created, grip: raw.mode, cam: raw.cam, label: R.label, score: R.score, hrPPG: m.hrPPG, hrPCG: m.hrPCG, delay: m.delayMed, s1s2: m.s1s2Med, def: m.deficitN, cv: m.rrCV });
+    h.push({ ts: raw.created, grip: raw.mode, cam: raw.cam, label: LBL, score: R.score, hrPPG: V.hrPPG, hrPCG: V.hrPCG, delay: V.delayMed, s1s2: V.s1s2Med, def: V.deficitN, cv: m.rrCV, nrmssd: V.nRMSSD, series: nPart });
     store.set('urek.hist', h.slice(-200));
     R._saved = true;
   }
@@ -1389,18 +1496,26 @@ function openResult(raw) {
     : raw.kind === 'sim' ? '<div class="banner sim">SIMULATION: not a real measurement, synthetic data for demonstration.</div>'
     : raw.kind === 'ref' ? `<div class="banner ref">Reference recording, made on ${esc(new Date(raw.created).toLocaleString('en-GB'))}: a real earlier measurement</div>`
     : raw.kind === 'file' ? `<div class="banner file">Recording opened from file: ${esc(new Date(raw.created).toLocaleString('en-GB'))}</div>` : '';
-  const lab = { good: 'Signal quality: good', fair: 'Signal quality: fair', poor: 'Weak signal: please measure again' }[R.label];
-  $('#resBadge').innerHTML = `<div class="badge ${R.label}"><span class="dot"></span><span>${lab} (${R.score}/100)</span></div>`;
-  const sf = Number.isFinite(m.systFrac) ? `${fmt(m.systFrac * 100)}% of the heart cycle` : '';
-  const poor = R.label === 'poor';
+  renderVerdict(raw, V, LBL, isTest);
+  const lab = { good: 'Signal quality: good', fair: 'Signal quality: fair', poor: 'Weak signal: please measure again' }[LBL];
+  $('#resBadge').innerHTML = `<div class="badge ${LBL}"><span class="dot"></span><span>${lab} (${R.score}/100)${SER ? ` · series: ${SER.sum.used} of ${SER.sum.n} parts usable` : ''}</span></div>`;
+  const sf = Number.isFinite(V.systFrac) ? `${fmt(V.systFrac * 100)}% of the heart cycle` : '';
+  const poor = LBL === 'poor';
+  const sp = k => SER && Number.isFinite(SER.sum.spread[k]) ? `mean of ${SER.sum.used} parts, ±${fmt(SER.sum.spread[k], k.startsWith('hr') ? 1 : 0)}` : '';
+  const grp = t => `<div class="grp">${t}</div>`;
   $('#tiles').innerHTML = poor ? '' : [
-    tile('Pulse (camera)', fmt(m.hrPPG), 'bpm', R.ppg.ok ? `${R.ppg.beats.length} pulse waves` : 'no signal', 'blue'),
-    tile('Heartbeat (sound)', fmt(m.hrPCG), 'bpm', R.quality.pcgOk ? 'from S1' : (R.pcgOnly ? 'sound-only analysis' : 'sounds unclear'), 'red'),
-    tile('S1 → pulse', fmt(m.delayMed), 'ms', Number.isFinite(m.delayIQR) ? `relative, spread ±${fmt(m.delayIQR / 2)} ms` : 'relative measure'),
-    tile('Systole (S1–S2)', fmt(m.s1s2Med), 'ms', sf),
-    Number.isFinite(m.deficitN) ? tile('Beats without pulse', String(m.deficitN), '', m.deficitN ? 'heard, but no pulse at the finger' : 'none detected', m.deficitN ? 'orange' : '')
+    grp('Rhythm'),
+    tile('Pulse (camera)', fmt(V.hrPPG), 'bpm', sp('hrPPG') || (R.ppg.ok ? `${R.ppg.beats.length} pulse waves` : 'no signal'), 'blue'),
+    tile('Heartbeat (sound)', fmt(V.hrPCG), 'bpm', sp('hrPCG') || (R.quality.pcgOk ? 'from S1' : (R.pcgOnly ? 'sound-only analysis' : 'sounds unclear')), 'red'),
+    tile('Rhythm irregularity', fmt(V.nRMSSD, 2), '', 'beat-to-beat (nRMSSD); provisional reference ≤ 0.10'),
+    Number.isFinite(V.deficitN) ? tile('Beats without pulse', String(V.deficitN), '', V.deficitN ? 'heard, but no pulse at the finger' : 'none detected', V.deficitN ? 'orange' : '')
       : tile('Beats without pulse', '—', '', 'not checked: pulse found via heart sounds'),
-    tile('Rhythm variability', fmt(m.rrCV * 100, 1), '%', 'variation of beat-to-beat intervals'),
+    grp('Heart mechanics'),
+    tile('Systole (S1–S2)', fmt(V.s1s2Med), 'ms', sp('s1s2Med') || sf),
+    tile('S1 → pulse', fmt(V.delayMed), 'ms', sp('delayMed') || (Number.isFinite(m.delayIQR) ? `relative, spread ±${fmt(m.delayIQR / 2)} ms` : 'relative measure')),
+    tile('IVCT · LVET · LVETI · IVCT/LVET', 'in development', '', 'from the dicrotic notch; not shown and not used in the assessment yet', 'dev'),
+    grp('Vessels'),
+    tile('PTT (pulse travel time)', 'in development', '', 'from the dicrotic notch; not used yet', 'dev'),
   ].join('');
   const dur = Math.max(R.durS || 0, raw.ppg && raw.ppg.t && raw.ppg.t.length ? raw.ppg.t[raw.ppg.t.length - 1] / 1000 : 0);
   R._dur = dur;
@@ -1438,7 +1553,20 @@ function baselineFor(grip, cam, excludeLast) {
   return { n: h.length, hr: st('hrPPG'), delay: st('delay'), s1s2: st('s1s2') };
 }
 function renderBaseline() {
-  const box = $('#baseBox');
+  const box = $('#baseBox'), A = R._assess;
+  if (RAW.kind === 'live' && A && A.z) {
+    const rows = [['hr', 'Heart rate', 'bpm', 0], ['s1s2', 'Systole (S1–S2)', 'ms', 0], ['delay', 'S1 → pulse', 'ms', 0]];
+    const word = { hr: ['higher', 'lower'], s1s2: ['longer', 'shorter'], delay: ['longer', 'shorter'] };
+    if (!Object.keys(A.z).length) { box.innerHTML = `<h3>Compared with your baseline</h3><p class="hint">${esc(A.notes.join(' ') || 'Not enough earlier measurements yet.')} Measure at the same time every day, sitting quietly for 5 minutes first.</p>`; return; }
+    box.innerHTML = `<h3>Compared with your baseline</h3><table class="cmp"><tr><th>Measure</th><th>Now</th><th>Baseline (mean ± SD)</th><th>z</th><th>Status</th></tr>${rows.map(([k, name, u, d]) => {
+      const z = A.z[k];
+      if (!z || !Number.isFinite(z.z)) return `<tr><td>${name}</td><td class="num">${fmt(z ? z.value : NaN, d)} ${u}</td><td class="num">—</td><td></td><td>not enough data</td></tr>`;
+      const arrow = z.z >= 2 ? '↑' : z.z <= -2 ? '↓' : '';
+      const st = arrow ? `${z.z > 0 ? word[k][0] : word[k][1]} than your baseline` : 'within baseline';
+      return `<tr><td>${name}</td><td class="num">${fmt(z.value, d)} ${u}</td><td class="num">${fmt(z.mean, d)} ± ${fmt(z.sd, d)}</td><td class="num">${fmt(z.z, 1)} ${arrow}</td><td class="${z.concern ? 'st-dev' : arrow ? 'st-warn' : 'st-ok'}">${st}</td></tr>`;
+    }).join('')}</table><p class="hint">Baseline: measurements with the same grip and camera made 2–14 days ago (${A.baseline.n}). A single measurement is not a basis for decisions: the trend over several days matters.</p>`;
+    return;
+  }
   if (RAW.kind !== 'live') { box.innerHTML = '<h3>Personal baseline</h3><p class="hint">The personal baseline is calculated only from real measurements made on this phone.</p>'; return; }
   const b = baselineFor(RAW.mode, RAW.cam, !!R._saved), m = R.metrics;
   const rows = [['Pulse', m.hrPPG, b.hr, 'bpm', 0], ['S1 → pulse', m.delayMed, b.delay, 'ms', 0], ['Systole (S1–S2)', m.s1s2Med, b.s1s2, 'ms', 0]];
@@ -1453,6 +1581,33 @@ function renderBaseline() {
   }).join('')}</table><p class="hint">A single measurement is not a basis for decisions: the trend over several days matters.</p>`;
 }
 
+// ---------- assessment on the result screen (SPEC_METRICS v1.1) ----------
+const VERDICT = {
+  none: ['grey', 'No result', 'Measurement failed. Please measure again.'],
+  orange: ['orange', 'Contact your doctor in the next 1–2 days', 'Some readings differ from the reference range or from your baseline:'],
+  yellow: ['yellow', 'Show this report to your doctor at your next visit', 'Some readings are outside the reference range or your baseline:'],
+  green: ['green', 'Within reference', 'Readings are within the reference range and your baseline.'],
+};
+function histForAssess(excludeLast) {
+  let h = store.get('urek.hist', []);
+  if (excludeLast) h = h.slice(0, -1);
+  return h.map(x => ({ at: Date.parse(x.ts), label: x.label, grip: x.grip, cam: x.cam, metrics: { hrPPG: x.hrPPG, hrPCG: x.hrPCG, s1s2Med: x.s1s2, delayMed: x.delay, deficitN: x.def, nRMSSD: x.nrmssd } }));
+}
+function renderVerdict(raw, V, label, isTest) {
+  const box = $('#verdict'), sym = (raw.meta && raw.meta.symptoms) || {};
+  R._assess = null;
+  if (isTest) { box.innerHTML = ''; return; }
+  if (raw.kind === 'sim') { box.innerHTML = '<div class="verdict grey"><b>No assessment</b><p>SIMULATION: the assessment is made only for real measurements.</p></div>'; return; }
+  if (raw.kind !== 'live') { box.innerHTML = '<div class="verdict grey"><b>No assessment</b><p>An assessment is made only right after a measurement on this phone.</p></div>'; return; }
+  const A = R._assess = DSP.assess({ current: { at: Date.parse(raw.created), label, grip: raw.mode, cam: raw.cam, metrics: V }, history: histForAssess(!!R._saved), now: Date.parse(raw.created), symptoms: sym });
+  const [cls, title, text] = VERDICT[A.level];
+  const noBase = A.level !== 'none' && A.baseline && A.baseline.n < 3;
+  box.innerHTML = (A.emergency ? '<div class="banner alarm">Call 103 or 112 now. You reported chest pain, severe shortness of breath at rest or fainting: do not wait for this result.</div>' : '')
+    + `<div class="verdict ${cls}"><b>${title}</b><p>${A.level === 'green' && noBase ? 'Readings are within the reference range. Your personal baseline is not ready yet.' : text}</p>`
+    + (A.level === 'orange' || A.level === 'yellow' ? `<ul>${A.reasons.map(r => `<li>${esc(r)}</li>`).join('')}</ul>` : '')
+    + (A.notes.length && A.level !== 'none' ? `<p class="vnote">${A.notes.map(esc).join(' ')}</p>` : '')
+    + '<p class="vdisc">Research prototype. This is not a diagnosis. The phone cannot rule out heart disease.</p></div>';
+}
 // ---------- listen ----------
 let playing = null;
 function play(rate) {
@@ -1483,6 +1638,9 @@ function reportCanvas() {
   let y = 180;
   if (RAW.kind === 'sim') { c.fillStyle = '#6B4300'; c.font = `700 26px ${F}`; c.fillText('SIMULATION: not a real measurement', 60, y + 10); y += 40; }
   if (RAW.kind === 'ref') { c.fillStyle = '#1E5A37'; c.font = `700 26px ${F}`; c.fillText('Reference recording (real earlier measurement)', 60, y + 10); y += 40; }
+  const A = R._assess;
+  if (A && A.emergency) { c.fillStyle = '#B3261E'; c.font = `800 28px ${F}`; c.fillText('Call 103 or 112 now (symptoms reported).', 60, y + 10); y += 44; }
+  if (A) { c.fillStyle = C.ink; c.font = `800 30px ${F}`; c.fillText(VERDICT[A.level][1], 60, y + 10); y += 40; c.font = `500 22px ${F}`; for (const r of A.reasons.slice(0, 3)) { c.fillText('• ' + r, 60, y + 6); y += 30; } y += 8; }
   const qcol = { good: C.acc, fair: '#A86A12', poor: C.red }[R.label];
   c.fillStyle = qcol; c.font = `700 30px ${F}`; c.fillText({ good: 'Signal quality: good', fair: 'Signal quality: fair', poor: 'Weak signal' }[R.label] + ` (${R.score}/100)`, 60, y + 20);
   y += 60;
@@ -1499,7 +1657,7 @@ function reportCanvas() {
   y += 550;
   if (R.ens && R.timing) { drawEnsemble(c, 60, y, W - 120, 300, R, 20); y += 330; }
   c.fillStyle = C.soft; c.font = `500 22px ${F}`;
-  const yy = Math.min(H - 70, y + 20); c.fillText('Research prototype. Not a medical device and does not diagnose.', 60, yy); c.fillText('The S1 → pulse delay is device-relative: compare only over time on the same phone.', 60, yy + 32);
+  const yy = Math.min(H - 70, y + 20); c.fillText('Research prototype. This is not a diagnosis. The phone cannot rule out heart disease.', 60, yy); c.fillText('The S1 → pulse delay is device-relative: compare only over time on the same phone.', 60, yy + 32);
   return cv;
 }
 $('#bPng').onclick = () => { if (R) reportCanvas().toBlob(b => b && download(b, `ureknebz-report-${stamp()}.png`), 'image/png'); };
@@ -1774,14 +1932,34 @@ function resetClear() { $('#clearBox').innerHTML = '<button class="btn ghost" id
 $('#bClear').onclick = askClear;
 
 // ---------- wiring ----------
-$('#bStart').onclick = () => { TEST = null; startMeasure(); };
+// symptoms are asked before every measurement (not in the technical test)
+let SYM = null;
+function openSym() {
+  SYM = {};
+  document.querySelectorAll('#sym .sq button').forEach(b => b.setAttribute('aria-pressed', 'false'));
+  $('#symAlarm').innerHTML = ''; $('#bSymGo').disabled = true; show('sym');
+}
+document.querySelectorAll('#sym .sq').forEach(g => g.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  SYM[g.dataset.k] = b.dataset.v === 'yes';
+  g.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  const any = Object.values(SYM).some(Boolean);
+  $('#symAlarm').innerHTML = any ? '<div class="banner alarm">Call 103 or 112 now. Do not wait for a measurement.</div>' : '';
+  $('#bSymGo').disabled = Object.keys(SYM).length < 3;
+}));
+$('#bSymGo').onclick = () => { TEST = null; startMeasure(); };
+$('#bSymBack').onclick = () => show('home');
+$('#bStart').onclick = () => { TEST = null; openSym(); };
 $('#bStop').onclick = () => { if (S) S.abort = true; };
-$('#bAgain').onclick = () => startMeasure();
+$('#bAgain').onclick = () => { if (TEST) startMeasure(); else openSym(); };
 $('#bHome').onclick = () => { TEST = null; show('home'); };
 $('#bDiag').onclick = () => { show('diag'); $('#diagBody').hidden = true; $('#bDiagGo').textContent = 'Start diagnostics'; $('#diagErr').innerHTML = ''; };
 $('#bDiagGo').onclick = () => startDiag();
 $('#bDiagCopy').onclick = () => copyReport();
 $('#bDiagCheck').onclick = () => runCheck();
+$('#bFinger').onclick = () => runFingerOnly();
+// automated UI tests only (page opened with ?selftest): open simulated data as if it were a live measurement
+if (/[?&]selftest\b/.test(location.search)) window.__selftest = { openLive: (opt, meta) => { const r = DSP.simulate(opt); r.kind = 'live'; r.mode = set.grip; r.cam = set.cam; r.meta = Object.assign({ app: APP_VER }, meta || {}); openResult(r); }, store };
 $('#bChkCancel').onclick = () => { if (D && D.chk) D.chk.cancel = true; };
 $('#bDiagBack').onclick = () => show('home');
 $('#bDemo').onclick = () => { TEST = null; openResult(DSP.simulate({ seed: (Math.random() * 1e9) | 0, hr: 64 + Math.round(Math.random() * 16) })); };

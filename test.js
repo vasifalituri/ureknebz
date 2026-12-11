@@ -97,40 +97,80 @@ check('audio offset', { audioOffset: 120, seed: 11 }, 1);
   ok(['ivct', 'lvet', 'lvetSnd', 'lvetPpg', 'ptt', 'ivctLvet'].every(k => !Number.isFinite(m[k])), `no notch: IVCT, LVET, PTT, IVCT/LVET empty (ivct ${m.ivct}, lvet ${m.lvet}, ptt ${m.ptt})`);
   ok(typeof m.stiReason === 'string' && m.stiReason.length > 0, `no notch: reason given ("${m.stiReason}")`);
 }
-{ // assessment: baseline, z-scores and the traffic light
-  const DAY = 864e5, now = Date.parse('2026-12-20T09:00:00Z'), profile = { sex: 'male' };
+{ // assessment (SPEC_METRICS v1.1): symptoms, quality, HR, rhythm, beats without pulse, S1-S2 and S1->pulse vs baseline
+  const DAY = 864e5, now = Date.parse('2026-12-20T09:00:00Z');
   const meas = (daysAgo, opt) => {
     const r = D.analyze(D.simulate(Object.assign({ pvcAt: null }, opt)));
-    return { at: now - daysAgo * DAY, label: r.label, metrics: r.metrics, grip: 'A', cam: 'front', phone: 'SIM' };
+    return { at: now - daysAgo * DAY, label: r.label, metrics: r.metrics, grip: 'A', cam: 'front' };
   };
+  const fake = (m, label = 'good') => ({ at: now, label, grip: 'A', cam: 'front', metrics: Object.assign({ hrPCG: 72, hrPPG: 72, s1s2Med: 330, delayMed: 320, deficitN: 0, nRMSSD: 0.03 }, m) });
   const base = [12, 10, 9, 7, 5, 4].map((d, i) => meas(d, { seed: 40 + i }));
   { // stable series
-    const a = D.assess({ current: meas(0, { seed: 52 }), history: base.concat([meas(2, { seed: 50 }), meas(1, { seed: 51 })]), profile, now });
+    const a = D.assess({ current: meas(0, { seed: 52 }), history: base.concat([meas(2, { seed: 50 }), meas(1, { seed: 51 })]), now });
     ok(a.level === 'green', `stable series: green (got ${a.level}: ${a.reasons.join('; ')})`);
     ok(a.baseline && a.baseline.n === 6, `stable series: baseline from 6 measurements, last 2 days excluded (got ${a.baseline && a.baseline.n})`);
   }
-  // NOTE (2026-12-11): this passes on this seed set, but over 15 seed sets with 20-s recordings the worsening
-  // series reached orange in 7/15 and the stable series stayed green in 7/15 (7 yellow from LVETI near the 393 ms
-  // cut-off, 1 false orange). IVCT varies about +-7-10 ms between simulated 20-s recordings; 60-s recordings:
-  // stable green 14/15, worsening orange 8/15. The rules need better precision before they are shown to anyone.
-  { // worsening over 3 days: IVCT +7/+14/+20 ms, LVET -10/-20/-30 ms (S1-S2 = IVCT + LVET)
-    const w = (d, k, seed) => meas(d, { seed, ivct: 50 + 7 * k, s1s2: 330 + 7 * k - 10 * k });
-    const a = D.assess({ current: w(0, 3, 62), history: base.concat([w(2, 1, 60), w(1, 2, 61)]), profile, now });
-    ok(a.level === 'orange', `worsening series: orange (got ${a.level}: ${a.reasons.join('; ')})`);
-    ok(a.z && a.z.ivct && a.z.ivct.z >= 2, `worsening series: IVCT z ${a.z && a.z.ivct && a.z.ivct.z.toFixed(1)} >= 2`);
+  { // "heart weakening" pattern on 3 days: S1-S2 25 ms shorter AND S1->pulse 25 ms longer (IVCT +25, LVET -50)
+    const w = (d, seed) => meas(d, { seed, ivct: 75, s1s2: 305 });
+    const a = D.assess({ current: w(0, 62), history: base.concat([w(2, 60), w(1, 61)]), now });
+    ok(a.level === 'orange', `S1-S2 down + S1->pulse up on 3 days: orange (got ${a.level}: ${a.reasons.join('; ')})`);
+  }
+  { // only S1->pulse longer (slower pulse travel, e.g. vessels), 3 days: at most yellow
+    const w = (d, seed) => meas(d, { seed, ptt: 300 });
+    const a = D.assess({ current: w(0, 62), history: base.concat([w(2, 60), w(1, 61)]), now });
+    ok(a.level === 'yellow', `only S1->pulse longer on 3 days: yellow, not orange (got ${a.level}: ${a.reasons.join('; ')})`);
+  }
+  { // only S1-S2 shorter, 3 days: at most yellow
+    const w = (d, seed) => meas(d, { seed, s1s2: 300, ptt: 240 });
+    const a = D.assess({ current: w(0, 62), history: base.concat([w(2, 60), w(1, 61)]), now });
+    ok(a.level === 'yellow', `only S1-S2 shorter on 3 days: yellow, not orange (got ${a.level}: ${a.reasons.join('; ')})`);
+  }
+  { // pattern only today: yellow
+    const a = D.assess({ current: meas(0, { seed: 62, ivct: 75, s1s2: 305 }), history: base.concat([meas(2, { seed: 50 }), meas(1, { seed: 51 })]), now });
+    ok(a.level === 'yellow', `pattern on one day only: yellow (got ${a.level})`);
+  }
+  // thresholds without a baseline
+  const lvl = m => D.assess({ current: fake(m), history: [], now }).level;
+  ok(lvl({}) === 'green', 'no baseline, normal readings: green');
+  ok(lvl({ hrPCG: 125 }) === 'orange' && lvl({ hrPCG: 38 }) === 'orange', 'HR > 120 or < 40: orange');
+  ok(lvl({ hrPCG: 105 }) === 'yellow' && lvl({ hrPCG: 45 }) === 'yellow', 'HR 101-120 or 40-49: yellow');
+  ok(lvl({ deficitN: 3 }) === 'orange' && lvl({ deficitN: 1 }) === 'yellow', 'beats without pulse: 3 orange, 1 yellow');
+  ok(lvl({ nRMSSD: 0.12 }) === 'yellow', 'irregular intervals (nRMSSD > 0.10): yellow');
+  ok(lvl({ deficitN: NaN }) === 'green', 'beats without pulse not checked (sound-anchored): no flag');
+  { // notch-based metrics are not used, whatever their value
+    const a = D.assess({ current: fake({ ivct: 200, lvet: 100, ivctLvet: 2, ptt: 900 }), history: [], now });
+    ok(a.level === 'green', `notch-based metrics not used in the assessment (got ${a.level})`);
   }
   { // poor quality: no verdict and no numbers
     const raw = D.simulate({ seed: 3 });
     raw.ppg.r = raw.ppg.r.map(() => 200 + Math.random() * 2); raw.ppg.g = raw.ppg.g.map(() => 30 + Math.random());
     for (let i = 0; i < raw.pcg.data.length; i++) raw.pcg.data[i] = Math.random() - 0.5;
     const r = D.analyze(raw);
-    const a = D.assess({ current: { at: now, label: r.label, metrics: r.metrics, grip: 'A', cam: 'front', phone: 'SIM' }, history: base, profile, now });
+    const a = D.assess({ current: { at: now, label: r.label, metrics: r.metrics, grip: 'A', cam: 'front' }, history: base, now });
     ok(r.label === 'poor' && a.level === 'none' && !a.z, `poor quality: no verdict (got ${a.level})`);
   }
-  { // symptoms always come first, numbers never lower them
-    const a = D.assess({ current: meas(0, { seed: 52 }), history: base, profile, now, symptoms: { chestPain: true } });
+  { // symptoms always come first
+    const a = D.assess({ current: fake({}), history: [], now, symptoms: { breathless: true } });
     ok(a.emergency === true, 'symptoms: emergency banner');
+    const p = D.assess({ current: fake({}, 'poor'), history: [], now, symptoms: { chestPain: true } });
+    ok(p.emergency === true && p.level === 'none', 'symptoms: emergency even when the measurement failed');
   }
+}
+{ // series: one 60-s recording analysed as 3 parts of 20 s, result = mean of the parts
+  const raw = D.simulate({ pvcAt: null, dur: 60, seed: 70 }), parts = [0, 1, 2].map(k => D.analyze(D.sliceRaw(raw, k * 20000, (k + 1) * 20000)));
+  ok(parts.every(r => r.label === 'good'), `series: all 3 parts good (got ${parts.map(r => r.label).join(',')})`);
+  const s = D.seriesSummary(parts);
+  ok(s.used === 3 && s.label === 'good' && near(s.metrics.hrPCG, 72, 3) && near(s.metrics.s1s2Med, 330, 15) && near(s.metrics.delayMed, 320, 30), `series: mean HR ${s.metrics.hrPCG.toFixed(1)}, S1-S2 ${s.metrics.s1s2Med.toFixed(0)}, S1->pulse ${s.metrics.delayMed.toFixed(0)}`);
+  ok(Number.isFinite(s.spread.delayMed) && s.spread.delayMed < 15, `series: spread of S1->pulse between parts ${s.spread.delayMed.toFixed(1)} ms`);
+  const bad = D.seriesSummary([parts[0], { label: 'poor', metrics: {} }, { label: 'poor', metrics: {} }]);
+  ok(bad.label === 'poor' && !Number.isFinite(bad.metrics.delayMed), 'series: fewer than 2 usable parts gives no result');
+}
+{ // pulse-wave shape from the camera alone ("finger only" check)
+  const a = D.ppgWave(D.simulate({ seed: 71 }).ppg), b = D.ppgWave(D.simulate({ seed: 72, hr: 66 }).ppg);
+  ok(a.ok && b.ok && a.y.length === 101, `finger only: averaged pulse wave (${a.ok ? a.n + ' beats' : a.reason})`);
+  ok(D.waveCorr(a.y, b.y) > 0.9, `finger only: same shape from two recordings, correlation ${D.waveCorr(a.y, b.y).toFixed(2)}`);
+  const flat = D.simulate({ seed: 73 }).ppg; flat.r = flat.r.map(() => 200 + Math.random()); flat.g = flat.g.map(() => 30 + Math.random());
+  ok(!D.ppgWave(flat).ok, 'finger only: no wave from a flat camera signal');
 }
 { // real recordings from phones (test-data/real/*.json): regression on what was measured
   const fs = require('fs'), path = require('path'), dir = path.join(__dirname, 'test-data', 'real');

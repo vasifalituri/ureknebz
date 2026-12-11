@@ -616,71 +616,99 @@ const DSP = (() => {
     return out;
   }
 
-  // ---------- assessment (SPEC_METRICS v1, sections 2-3): baseline, z-scores, traffic light ----------
+  // ---------- assessment (SPEC_METRICS v1.1): baseline, z-scores, traffic light ----------
   // No diagnoses: the levels only say how readings compare with reference values and the person's own baseline.
+  // v1.1 (founder's decision, 2026-12-11): notch-based metrics (IVCT, LVET, LVETI, IVCT/LVET, PTT) are in
+  // development and not used. The baseline part uses only S1-S2 (sound only) and S1->pulse (relative); a
+  // baseline "orange" needs both on the same day (S1-S2 shorter AND S1->pulse longer), because S1->pulse
+  // alone also changes with the blood vessels.
   const DAYMS = 864e5;
-  // direction of concern: +1 = rising is a concern, -1 = falling is a concern
-  const CONCERN = { hr: 1, ivct: 1, ivctLvet: 1, lvet: -1, lveti: -1, s1s2: -1, deficit: 1 };
-  const LABELS = { hr: 'Heart rate', ivct: 'IVCT', ivctLvet: 'IVCT/LVET', lvet: 'LVET', lveti: 'LVETI', s1s2: 'S1–S2', deficit: 'Beats without pulse', ptt: 'PTT', nRMSSD: 'Rhythm irregularity' };
-  // Weissler index: heart-rate-corrected LVET (reference from ECG-based studies, not validated for phones)
-  function lveti(lvet, hr, sex) {
-    if (!Number.isFinite(lvet) || !Number.isFinite(hr)) return NaN;
-    return sex === 'male' ? lvet + 1.7 * hr : sex === 'female' ? lvet + 1.6 * hr : NaN;
-  }
-  const LVETI_LOW = { male: 393, female: 398 };
-  function keyMetrics(e, sex) {
+  const LABELS = { hr: 'Heart rate', s1s2: 'S1–S2', delay: 'S1 → pulse' };
+  const CONCERN = { s1s2: -1, delay: 1 };
+  function keyMetrics(e) {
     const m = e.metrics || {}, hr = Number.isFinite(m.hrPCG) ? m.hrPCG : m.hrPPG;
-    return { hr, ivct: m.ivct, ivctLvet: m.ivctLvet, lvet: m.lvet, lveti: lveti(m.lvet, hr, sex), s1s2: m.s1s2Med, deficit: m.deficitN, ptt: m.ptt, nRMSSD: m.nRMSSD };
+    return { hr, s1s2: m.s1s2Med, delay: m.delayMed, deficit: m.deficitN, nRMSSD: m.nRMSSD };
   }
-  function sdFloor(k, mu, sd) {
-    const f = [sd, 0.03 * Math.abs(mu)];
-    if (k === 'hr') f.push(3); else if (k === 'deficit') f.push(1); else if (k !== 'ivctLvet') f.push(5);
-    return Math.max(...f.filter(Number.isFinite));
-  }
-  function assess({ current, history = [], profile = {}, now = Date.now(), symptoms = {}, hfCheck = {} } = {}) {
+  function sdFloor(k, mu, sd) { return Math.max(Number.isFinite(sd) ? sd : 0, 0.03 * Math.abs(mu), k === 'hr' ? 3 : 5); }
+  function assess({ current, history = [], now = Date.now(), symptoms = {} } = {}) {
     const out = { emergency: !!(symptoms.chestPain || symptoms.breathless || symptoms.fainted), level: 'none', reasons: [], notes: [], z: null, baseline: null };
     if (!current || current.label === 'poor' || !current.metrics) { out.reasons.push('Measurement failed. Please measure again.'); return out; }
-    const sex = profile.sex, cur = keyMetrics(current, sex);
-    const sameSetup = e => e.grip === current.grip && e.cam === current.cam && e.phone === current.phone && (e.label === 'good' || e.label === 'fair');
-    // baseline: same grip + camera + phone, quality fair or better, last 14 days without the last 2
-    const bl = history.filter(e => sameSetup(e) && e.at >= now - 14 * DAYMS && e.at < now - 2 * DAYMS).map(e => keyMetrics(e, sex));
+    const cur = keyMetrics(current);
+    const sameSetup = e => e.grip === current.grip && e.cam === current.cam && (e.phone == null || current.phone == null || e.phone === current.phone) && (e.label === 'good' || e.label === 'fair');
+    // baseline: same grip + camera + phone, quality fair or better, made 2-14 days ago, at least 3
+    const bl = history.filter(e => sameSetup(e) && e.at >= now - 14 * DAYMS && e.at < now - 2 * DAYMS).map(keyMetrics);
     const base = {};
     for (const k of Object.keys(LABELS)) {
       const v = bl.map(x => x[k]).filter(Number.isFinite);
       if (v.length >= 3) { const mu = mean(v); base[k] = { mean: mu, sd: sdFloor(k, mu, std(v)), n: v.length }; }
     }
     out.baseline = { n: bl.length, metrics: base };
-    if (bl.length < 3) out.notes.push(`Baseline: ${bl.length} of at least 3 measurements with this grip, camera and phone (made 2–14 days ago).`);
+    if (bl.length < 3) out.notes.push(`Personal baseline: ${bl.length} of at least 3 measurements with this grip and camera, made 2–14 days ago.`);
     const zOf = (k, v) => base[k] && Number.isFinite(v) ? (v - base[k].mean) / base[k].sd : NaN;
-    const concerning = (k, z) => CONCERN[k] && Number.isFinite(z) && CONCERN[k] * z >= 2;
+    const off = (k, z) => Number.isFinite(z) && CONCERN[k] * z >= 2;
     out.z = {};
-    for (const k of Object.keys(LABELS)) if (base[k]) { const z = zOf(k, cur[k]); out.z[k] = { value: cur[k], mean: base[k].mean, sd: base[k].sd, z, concern: concerning(k, z) }; }
+    for (const k of Object.keys(LABELS)) if (base[k]) { const z = zOf(k, cur[k]); out.z[k] = { value: cur[k], mean: base[k].mean, sd: base[k].sd, z, concern: !!CONCERN[k] && off(k, z) }; }
+    const both = e => { const x = keyMetrics(e); return off('s1s2', zOf('s1s2', x.s1s2)) && off('delay', zOf('delay', x.delay)); };
     const orange = [], yellow = [];
-    // (a) the same reading differs from the baseline in the concerning direction on >= 2 of the last 3 days
+    // baseline pattern: S1-S2 >= 2 SD shorter AND S1->pulse >= 2 SD longer, on >= 2 of the last 3 days
     const recent = history.filter(e => sameSetup(e) && e.at > now - 3 * DAYMS && e.at < now).concat([current]);
-    for (const k of ['ivct', 'ivctLvet', 'lveti', 'hr']) {
-      const days = new Set();
-      for (const e of recent) if (concerning(k, zOf(k, keyMetrics(e, sex)[k]))) days.add(Math.floor((now - (e.at ?? now)) / DAYMS));
-      if (days.size >= 2) orange.push(`${LABELS[k]} differs from your baseline on ${days.size} of the last 3 days.`);
-    }
+    const days = new Set(recent.filter(both).map(e => Math.floor((now - (e.at ?? now)) / DAYMS)));
+    if (days.size >= 2) orange.push(`S1–S2 shorter and S1 → pulse longer than your baseline on ${days.size} of the last 3 days.`);
     const hr = cur.hr;
     if (hr > 120 || hr < 40) orange.push(`Resting heart rate ${Math.round(hr)} bpm.`);
     if (cur.deficit >= 3) orange.push(`${cur.deficit} beats without pulse in this recording.`);
-    if (hfCheck.weightGainKg3d > 2) orange.push(`Weight gain of ${hfCheck.weightGainKg3d} kg in 3 days.`);
-    if (hfCheck.worse) orange.push('Breathlessness or swelling worse than usual.');
     if ((hr >= 101 && hr <= 120) || (hr >= 40 && hr <= 49)) yellow.push(`Resting heart rate ${Math.round(hr)} bpm.`);
-    // provisional threshold, to be tuned on data
-    if (cur.nRMSSD > 0.10) yellow.push('Irregular rhythm between beats.');
+    // provisional threshold from the spec, to be tuned on data
+    if (cur.nRMSSD > 0.10) yellow.push('Irregular intervals between beats.');
     if (cur.deficit >= 1 && cur.deficit <= 2) yellow.push(`${cur.deficit} beat${cur.deficit > 1 ? 's' : ''} without pulse in this recording.`);
-    if (LVETI_LOW[sex] && cur.lveti < LVETI_LOW[sex]) yellow.push(`LVETI ${Math.round(cur.lveti)} ms is below the reference (${LVETI_LOW[sex]} ms; reference from ECG-based studies, not validated for phones).`);
-    if (!LVETI_LOW[sex]) out.notes.push('LVETI needs sex in the profile.');
-    for (const k of Object.keys(CONCERN)) if (out.z[k] && out.z[k].concern) yellow.push(`${LABELS[k]} differs from your baseline today.`);
-    if (current.metrics.lvetAgreement === false) yellow.push('The two LVET estimates disagree by more than 30 ms.');
+    if (!days.size || days.size < 2) {
+      const zs = out.z.s1s2 && out.z.s1s2.concern, zd = out.z.delay && out.z.delay.concern;
+      if (zs && zd) yellow.push('S1–S2 shorter and S1 → pulse longer than your baseline today.');
+      else if (zs) yellow.push('S1–S2 is shorter than your baseline today.');
+      else if (zd) yellow.push('S1 → pulse is longer than your baseline today (it also changes with the blood vessels).');
+    }
     if (orange.length) { out.level = 'orange'; out.reasons = orange.concat(yellow); }
     else if (yellow.length) { out.level = 'yellow'; out.reasons = yellow; }
     else out.level = 'green';
     return out;
   }
+
+  // ---------- series: one continuous recording analysed in equal parts ----------
+  function sliceRaw(raw, a, b) {
+    const p = raw.pcg, i0 = Math.max(0, Math.round((a - p.t0) * p.fs / 1000)), i1 = Math.min(p.data.length, Math.round((b - p.t0) * p.fs / 1000));
+    const pick = (o, keys) => {
+      if (!o || !o.t) return o;
+      const idx = []; o.t.forEach((t, i) => { if (t >= a && t < b) idx.push(i); });
+      const r = {}; for (const k of Object.keys(o)) r[k] = Array.isArray(o[k]) && o[k].length === o.t.length ? idx.map(i => o[k][i]) : o[k];
+      return r;
+    };
+    return Object.assign({}, raw, { pcg: { fs: p.fs, t0: p.t0 + i0 * 1000 / p.fs, data: p.data.slice(i0, Math.max(i0, i1)) }, ppg: pick(raw.ppg), acc: raw.acc ? pick(raw.acc) : raw.acc });
+  }
+  // mean over the parts that are not poor (at least 2); spread = SD between parts
+  function seriesSummary(parts) {
+    const ok = parts.filter(r => r.label !== 'poor');
+    const keys = ['hrPPG', 'hrPCG', 's1s2Med', 'delayMed', 'nRMSSD', 'systFrac'];
+    const metrics = {}, spread = {};
+    for (const k of keys) { const v = ok.map(r => r.metrics[k]).filter(Number.isFinite); metrics[k] = v.length >= 2 ? mean(v) : NaN; spread[k] = v.length >= 2 ? std(v) : NaN; }
+    // beats without pulse: the highest count in one part (the thresholds are per recording)
+    const d = ok.map(r => r.metrics.deficitN).filter(Number.isFinite);
+    metrics.deficitN = d.length ? Math.max(...d) : NaN;
+    const label = ok.length < 2 ? 'poor' : ok.some(r => r.label === 'fair') ? 'fair' : 'good';
+    return { n: parts.length, used: ok.length, label, metrics, spread };
+  }
+
+  // ---------- pulse-wave shape from the camera alone (diagnostics: "finger only") ----------
+  // averaged over beats aligned on the foot, -200..+800 ms, scaled to 0..1
+  function ppgWave(ppg) {
+    const P = processPPG(ppg);
+    if (!P.ok) return { ok: false, reason: P.reason || 'no clear pulse wave' };
+    const E = ensemble(P.y, P.t0, P.fs, P.beats.map(b => b.ft), -200, 800);
+    if (!E) return { ok: false, reason: 'no complete pulse waves' };
+    let mn = Infinity, mx = -Infinity;
+    for (const v of E.y) { mn = Math.min(mn, v); mx = Math.max(mx, v); }
+    return { ok: true, tauMin: -200, step: E.step, y: Array.from(E.y, v => (v - mn) / ((mx - mn) || 1)), n: E.n, hr: P.hr, sqi: P.sqi };
+  }
+  function waveCorr(a, b) { const n = Math.min(a.length, b.length); return n > 10 ? corr(a.slice(0, n), b.slice(0, n)) : NaN; }
 
   // ---------- simulation (clearly labelled demo data) ----------
   function rng(seed) {
@@ -788,6 +816,6 @@ const DSP = (() => {
     return { kind: o.kind === 'sim' ? 'sim' : 'file', created: o.created, mode: o.mode, cam: o.cam, device: o.device, meta: o.meta || null, pcg: { fs: o.pcg.fs, t0: o.pcg.t0, data }, ppg: o.ppg, acc: o.acc };
   }
 
-  return { assess, lveti, analyze, simulate, serialize, deserialize, decimateAudio, median, pct, mean, std, filtfilt, band, butter };
+  return { assess, sliceRaw, seriesSummary, ppgWave, waveCorr, analyze, simulate, serialize, deserialize, decimateAudio, median, pct, mean, std, filtfilt, band, butter };
 })();
 if (typeof module !== 'undefined') module.exports = DSP;
