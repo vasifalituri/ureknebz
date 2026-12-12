@@ -62,6 +62,10 @@ ol.steps li::before{content:counter(st);position:absolute;left:0;top:0;width:26p
 .chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0 6px}
 .chip{font-size:13px;font-weight:700;color:var(--soft);background:#E8EBF1;border-radius:999px;padding:5px 11px}
 .chips .lnk{margin-left:auto}
+.hold{margin:0 0 14px}.hold svg{display:block;width:100%;max-width:340px;margin:0 auto 8px;background:#F7F8FA;border-radius:16px}
+.holdl{display:flex;gap:10px;align-items:flex-start;font-size:14px;color:var(--soft);margin:0 0 6px}
+.holdl b{flex:none;width:22px;height:22px;border-radius:11px;color:#FFF;font-size:13px;display:flex;align-items:center;justify-content:center}
+.holdl .n1{background:var(--red)}.holdl .n2{background:var(--blue)}
 .devnote{font-size:13px;color:var(--soft);background:#ECEEF2;border-radius:14px;padding:10px 14px;margin:10px 0}
 .nav{position:fixed;left:0;right:0;bottom:0;z-index:5;background:rgba(255,255,255,.95);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-top:1px solid var(--line);display:flex;justify-content:center;gap:4px;padding:6px max(8px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left))}
 .nav button{flex:1;max-width:220px;border:0;background:none;font:inherit;font-size:12.5px;font-weight:700;color:var(--soft);display:flex;flex-direction:column;align-items:center;gap:2px;min-height:54px;padding:6px 4px;border-radius:14px;cursor:pointer}
@@ -157,7 +161,7 @@ details.card[open]>summary{margin-bottom:12px}
 </div>
 
 <div class="wrap">
-<header class="top"><div><div class="logo">Ürək<span>Nəbz</span></div><div class="ver"><span data-t="tag"></span> · v0.7.1</div></div><div class="lang" id="lang" role="group" aria-label="Language"><button data-v="az">AZ</button><button data-v="ru">RU</button><button data-v="en">EN</button></div></header>
+<header class="top"><div><div class="logo">Ürək<span>Nəbz</span></div><div class="ver"><span data-t="tag"></span> · v0.7.2</div></div><div class="lang" id="lang" role="group" aria-label="Language"><button data-v="az">AZ</button><button data-v="ru">RU</button><button data-v="en">EN</button></div></header>
 
 <section id="home" class="view on">
   <div class="intro">
@@ -174,6 +178,28 @@ details.card[open]>summary{margin-bottom:12px}
   <div id="homeErr"></div>
   <div class="card">
     <h3 data-t="how_title"></h3>
+    <div class="hold" id="holdFig">
+      <svg viewBox="0 0 320 210" role="img" aria-labelledby="holdL1 holdL2">
+        <circle cx="160" cy="26" r="20" fill="#E4E9F2"/>
+        <path d="M92 66 Q160 46 228 66 Q262 76 268 122 V210 H52 V122 Q58 76 92 66 Z" fill="#E4E9F2"/>
+        <path d="M196 118 c-7 -11 -24 -5 -18 9 c4 9 14 15 18 21 c4 -6 14 -12 18 -21 c6 -14 -11 -20 -18 -9 Z" fill="#F3B6BA"/>
+        <path d="M192 164 q12 10 24 0 M186 172 q18 15 36 0" fill="none" stroke="#D12F3A" stroke-width="2.5" stroke-linecap="round"/>
+        <g transform="rotate(14 204 152)">
+          <rect x="181" y="56" width="46" height="96" rx="9" fill="#0E1A2B"/>
+          <rect x="185" y="61" width="38" height="86" rx="5" fill="#5BE37A"/>
+          <circle cx="204" cy="150" r="2.2" fill="#FF6B74"/>
+          <path d="M292 92 Q300 58 268 54 L206 56 a10 10 0 0 0 0 20 L250 78 Q262 100 262 128 Q282 128 292 92 Z" fill="#F2C9A5" stroke="#D9A77F" stroke-width="1.5" stroke-linejoin="round"/>
+          <path d="M203 61 a5 5 0 0 0 0 10" fill="none" stroke="#D9A77F" stroke-width="1.5" stroke-linecap="round"/>
+        </g>
+        <circle cx="204" cy="152" r="5" fill="#D12F3A" stroke="#FFF" stroke-width="2"/>
+        <path d="M122 168 L196 154" stroke="#D12F3A" stroke-width="2"/>
+        <circle cx="110" cy="170" r="13" fill="#D12F3A"/><text x="110" y="175.5" text-anchor="middle" font-size="16" font-weight="800" fill="#FFF">1</text>
+        <path d="M122 62 L214 62" stroke="#2B5FC2" stroke-width="2"/>
+        <circle cx="110" cy="62" r="13" fill="#2B5FC2"/><text x="110" y="67.5" text-anchor="middle" font-size="16" font-weight="800" fill="#FFF">2</text>
+      </svg>
+      <p class="holdl"><b class="n1">1</b><span id="holdL1" data-t="fig1"></span></p>
+      <p class="holdl"><b class="n2">2</b><span id="holdL2" data-t="fig2"></span></p>
+    </div>
     <ol class="steps" id="howTo"></ol>
   </div>
   <button class="btn sec" id="bDemo" data-t="demo"></button>
@@ -1384,7 +1410,7 @@ if (typeof module !== 'undefined') module.exports = DSP;
 (() => {
 'use strict';
 const $ = s => document.querySelector(s);
-const APP_VER = '0.7.1';
+const APP_VER = '0.7.2';
 const views = ['home', 'more', 'rec', 'res', 'hist', 'diag', 'tset', 'tres', 'stage'];
 const NAVOF = { home: 'home', res: 'home', hist: 'hist', more: 'more', diag: 'more', tset: 'more', tres: 'more' }; // which tab is lit on each screen
 function show(id) { if (id !== 'diag' && D) stopDiag(); for (const v of views) $('#' + v).classList.toggle('on', v === id); document.querySelectorAll('#nav button').forEach(b => { if (b.dataset.v === NAVOF[id]) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }); if (id === 'home') renderHome(); if (id !== 'rec') window.scrollTo(0, 0); }
@@ -1428,7 +1454,9 @@ const I18N = {
   how1: ['Sit or recline in a quiet room. Don’t talk; turn off the TV. Set screen brightness to maximum.', 'Сядьте или прилягте в тихой комнате. Не разговаривайте, выключите телевизор. Поставьте яркость экрана на максимум.', 'Sakit otaqda oturun və ya uzanın. Danışmayın, televizoru söndürün. Ekranın parlaqlığını maksimuma qaldırın.'],
   how2A: ['Press the bottom edge of the phone (the microphone) gently against bare skin below the left nipple, over the cardiac apex (5th intercostal space, midclavicular line).', 'Мягко прижмите нижний край телефона (микрофон) к голой коже под левым соском, над верхушкой сердца (5-е межреберье, среднеключичная линия).', 'Telefonun alt kənarını (mikrofonu) sol məmə ucunun altında, ürək zirvəsinin üzərində (5-ci qabırğaarası sahə, orta körpücük xətti) çılpaq dəriyə yumşaq sıxın.'],
   how2B: ['While reclining, lay the phone screen-up on the left side of your chest. Don’t press it with your hand.', 'Полулёжа положите телефон экраном вверх на левую сторону груди. Не прижимайте его рукой.', 'Yarıuzanmış vəziyyətdə telefonu ekranı yuxarı olmaqla döş qəfəsinin sol tərəfinə qoyun. Əlinizlə sıxmayın.'],
-  how3F: ['Place the pad of your index finger on the front camera: cover it fully but don’t press. The bright area of the screen lights it.', 'Положите подушечку указательного пальца на фронтальную камеру: закройте её полностью, но не давите. Палец подсвечивает яркая часть экрана.', 'Şəhadət barmağınızın ucunu ön kameranın üzərinə qoyun: kameranı tam örtün, amma sıxmayın. Barmağı ekranın parlaq hissəsi işıqlandırır.'],
+  how3F: ['Place the pad of your thumb on the front camera: cover it fully but don’t press. The bright area of the screen lights it.', 'Положите подушечку большого пальца на фронтальную камеру: закройте её полностью, но не давите. Палец подсвечивает яркая часть экрана.', 'Baş barmağınızın ucunu ön kameranın üzərinə qoyun: kameranı tam örtün, amma sıxmayın. Barmağı ekranın parlaq hissəsi işıqlandırır.'],
+  fig1: ['Microphone (bottom edge of the phone) on bare skin over the cardiac apex, below the left nipple', 'Микрофон (нижний край телефона) на голой коже над верхушкой сердца, под левым соском', 'Mikrofon (telefonun alt kənarı) çılpaq dəridə, ürək zirvəsinin üzərində, sol məmə ucunun altında'],
+  fig2: ['Thumb on the front camera, lightly; the green screen lights it', 'Большой палец на фронтальной камере, легко; его подсвечивает зелёный экран', 'Baş barmaq ön kameranın üzərində, yüngül; onu yaşıl ekran işıqlandırır'],
   how3R: ['Cover both the rear camera and the flashlight with your fingertip; don’t press.', 'Закройте кончиком пальца и заднюю камеру, и фонарик; не давите.', 'Barmaq ucu ilə həm arxa kameranı, həm də fənəri örtün; sıxmayın.'],
   how4: ['Recording starts after 3 short beeps. Breathe normally and stay still. A double beep marks the end.', 'Запись начнётся после 3 коротких сигналов. Дышите спокойно и не двигайтесь. Двойной сигнал означает конец записи.', 'Yazı 3 qısa siqnaldan sonra başlayır. Sakit nəfəs alın və tərpənməyin. İkili siqnal yazının bitdiyini bildirir.'],
   disc_home: ['Research prototype. Not a medical device and does not diagnose. If you have chest pain, severe shortness of breath or fainting, call <b>103</b> or <b>112</b> right away.', 'Исследовательский прототип. Не медицинское изделие и не ставит диагноз. При боли в груди, сильной одышке или обмороке сразу звоните <b>103</b> или <b>112</b>.', 'Tədqiqat prototipi. Tibbi cihaz deyil və diaqnoz qoymur. Döş qəfəsində ağrı, güclü təngnəfəslik və ya bayılma olarsa, dərhal <b>103</b> və ya <b>112</b> nömrəsinə zəng edin.'],
@@ -1530,7 +1558,6 @@ const I18N = {
   sq_good: ['Signal quality: good', 'Качество сигнала: хорошее', 'Siqnalın keyfiyyəti: yaxşı'],
   sq_fair: ['Signal quality: fair', 'Качество сигнала: среднее', 'Siqnalın keyfiyyəti: orta'],
   sq_poor: ['Weak signal: please measure again', 'Слабый сигнал: измерьте ещё раз', 'Siqnal zəifdir: yenidən ölçün'],
-  sq_anch: [' · pulse wave weak: each pulse was found by its heart sound', ' · пульсовая волна слабая: каждый пульс найден по тону сердца', ' · nəbz dalğası zəifdir: hər nəbz ürək tonuna görə tapılıb'],
   series_used: [' · series: {a} of {b} parts usable', ' · серия: пригодны {a} из {b} частей', ' · seriya: {b} hissədən {a} hissə yararlıdır'],
   g_rhythm: ['Rhythm', 'Ритм', 'Ritm'], g_mech: ['Heart mechanics', 'Механика сердца', 'Ürəyin mexanikası'],
   t_pulse: ['Pulse (camera)', 'Пульс (камера)', 'Nəbz (kamera)'],
@@ -1545,7 +1572,7 @@ const I18N = {
   t_def: ['Beats without pulse', 'Удары без пульса', 'Nəbzsiz vurğular'],
   n_def_yes: ['heard, but no pulse at the finger', 'слышны, но пульс до пальца не дошёл', 'eşidilir, amma nəbz barmağa çatmayıb'],
   n_def_none: ['none detected', 'не обнаружено', 'aşkar edilmədi'],
-  n_def_nc: ['not checked: pulse found via heart sounds', 'не проверялось: пульс найден по тонам сердца', 'yoxlanılmadı: nəbz ürək tonlarına görə tapılıb'],
+  n_def_nc: ['not checked in this recording', 'в этой записи не проверялось', 'bu yazıda yoxlanılmadı'],
   t_sys: ['Systole (S1–S2)', 'Систола (S1–S2)', 'Sistola (S1–S2)'],
   n_sys: ['{p}% of the heart cycle', '{p}% сердечного цикла', 'ürək siklinin {p}%-i'],
   t_dia: ['Diastole (S2–S1)', 'Диастола (S2–S1)', 'Diastola (S2–S1)'],
@@ -1561,7 +1588,7 @@ const I18N = {
   tips_title: ['For the next measurement', 'Для следующего измерения', 'Növbəti ölçmə üçün'],
   tip_ppg_none: ['No pulse wave found. Cover the camera fully with your fingertip without pressing, and keep your hand still. With the rear camera the flashlight must be on.', 'Пульсовая волна не найдена. Полностью закройте камеру кончиком пальца, не давите и держите руку неподвижно. С задней камерой должен гореть фонарик.', 'Nəbz dalğası tapılmadı. Kameranı barmaq ucu ilə tam örtün, sıxmayın və əlinizi tərpətməyin. Arxa kamera ilə ölçəndə fənər yanmalıdır.'],
   tip_ppg_unstable: ['The pulse signal is unstable. Rest your finger more lightly and stay still.', 'Сигнал пульса нестабилен. Положите палец легче и не двигайтесь.', 'Nəbz siqnalı qeyri-sabitdir. Barmağınızı daha yüngül qoyun və tərpənməyin.'],
-  tip_ppg_weak_anchored: ['The pulse wave was weak, so each pulse was found by following its own heart sound (S1). For a stronger pulse wave: cover the camera completely, rest the finger lightly, keep the hand warm and still, and set screen brightness to maximum. “Beats without pulse” cannot be checked in this mode.', 'Пульсовая волна была слабой, поэтому каждый пульс найден по своему тону сердца (S1). Чтобы волна была сильнее: полностью закройте камеру, положите палец легко, держите руку тёплой и неподвижной, поставьте яркость экрана на максимум. «Удары без пульса» в этом режиме не проверяются.', 'Nəbz dalğası zəif idi, ona görə hər nəbz öz ürək tonuna (S1) görə tapıldı. Dalğanın güclü olması üçün: kameranı tam örtün, barmağı yüngül qoyun, əlinizi isti və hərəkətsiz saxlayın, ekranın parlaqlığını maksimuma qaldırın. Bu rejimdə «Nəbzsiz vurğular» yoxlanılmır.'],
+  tip_ppg_weak_anchored: ['The pulse wave was weak. For a stronger pulse wave: cover the camera completely, rest the finger lightly, keep the hand warm and still, and set screen brightness to maximum.', 'Пульсовая волна была слабой. Чтобы она была сильнее: полностью закройте камеру, положите палец легко, держите руку тёплой и неподвижной, поставьте яркость экрана на максимум.', 'Nəbz dalğası zəif idi. Dalğanın güclü olması üçün: kameranı tam örtün, barmağı yüngül qoyun, əlinizi isti və hərəkətsiz saxlayın, ekranın parlaqlığını maksimuma qaldırın.'],
   tip_pcg_none: ['No audio was recorded. Check the microphone permission.', 'Звук не записан. Проверьте разрешение на микрофон.', 'Səs yazılmadı. Mikrofon icazəsini yoxlayın.'],
   tip_pcg_weak: ['Heart sounds are not clear. Keep the microphone in full contact with bare skin, try a slightly different spot (below the left nipple or the left edge of the sternum), and keep the room quiet.', 'Тоны сердца слышны неясно. Плотно прижмите микрофон к голой коже, попробуйте немного другое место (под левым соском или у левого края грудины) и соблюдайте тишину.', 'Ürək tonları aydın eşidilmir. Mikrofonu çılpaq dəriyə tam toxundurun, bir az başqa yeri yoxlayın (sol məmə ucunun altı və ya döş sümüyünün sol kənarı) və otaqda sakitlik saxlayın.'],
   b_title: ['Compared with your baseline', 'Сравнение с вашей личной нормой', 'Şəxsi normanızla müqayisə'],
@@ -1674,6 +1701,7 @@ function renderHow() {
   $('#howTo').innerHTML = s.map(x => `<li>${x}</li>`).join('');
   $('#camHint').textContent = isIOS ? T(set.cam === 'rear' ? 'hint_ios_rear' : 'hint_ios_front') : T(set.cam === 'front' ? 'hint_front' : set.rearId ? 'hint_rear_set' : 'hint_rear');
   document.querySelectorAll('#segDur button').forEach(b => { b.textContent = T('sec', { n: b.dataset.v }); });
+  $('#holdFig').style.display = set.grip === 'A' && set.cam === 'front' ? '' : 'none'; // the picture shows sitting + front camera only
   renderChips();
 }
 renderHow();
@@ -2981,10 +3009,11 @@ function renderRes() {
   }
 }
 // Quality line. The score is the regularity of both channels. When the pulse wave was too weak and every pulse was found
-// by following its heart sound, the label is "fair" whatever the score, so the score is not shown and the reason is.
+// by following its heart sound, the label is "fair" whatever the score, so the score is not shown (98/100 next to "fair"
+// looked contradictory). The interface does not name this mode (founder's decision, 2026-12-12); the saved file keeps it.
 function qualText() {
   const LBL = R._LBL || R.label, anch = R.quality && R.quality.anchor === 'sound' || !!(R._series && R._series.parts.some(p => p.quality && p.quality.anchor === 'sound'));
-  return (LBL === 'fair' && anch) ? T('sq_fair') + T('sq_anch') : `${T('sq_' + LBL)} (${R.score}/100)`;
+  return (LBL === 'fair' && anch) ? T('sq_fair') : `${T('sq_' + LBL)} (${R.score}/100)`;
 }
 function drawMain() {
   if (!R) return;
