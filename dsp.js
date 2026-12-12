@@ -631,7 +631,7 @@ const DSP = (() => {
   }
   function sdFloor(k, mu, sd) { return Math.max(Number.isFinite(sd) ? sd : 0, 0.03 * Math.abs(mu), k === 'hr' ? 3 : 5); }
   function assess({ current, history = [], now = Date.now(), symptoms = {} } = {}) {
-    const out = { emergency: !!(symptoms.chestPain || symptoms.breathless || symptoms.fainted), level: 'none', reasons: [], notes: [], z: null, baseline: null };
+    const out = { emergency: !!(symptoms.chestPain || symptoms.breathless || symptoms.fainted), level: 'none', reasons: [], notes: [], reasonCodes: [], noteCodes: [], z: null, baseline: null };
     if (!current || current.label === 'poor' || !current.metrics) { out.reasons.push('Measurement failed. Please measure again.'); return out; }
     const cur = keyMetrics(current);
     const sameSetup = e => e.grip === current.grip && e.cam === current.cam && (e.phone == null || current.phone == null || e.phone === current.phone) && (e.label === 'good' || e.label === 'fair');
@@ -643,33 +643,35 @@ const DSP = (() => {
       if (v.length >= 3) { const mu = mean(v); base[k] = { mean: mu, sd: sdFloor(k, mu, std(v)), n: v.length }; }
     }
     out.baseline = { n: bl.length, metrics: base };
+    if (bl.length < 3) out.noteCodes.push({ code: 'base', n: bl.length });
     if (bl.length < 3) out.notes.push(`Personal baseline: ${bl.length} of at least 3 measurements with this grip and camera, made 2–14 days ago.`);
     const zOf = (k, v) => base[k] && Number.isFinite(v) ? (v - base[k].mean) / base[k].sd : NaN;
     const off = (k, z) => Number.isFinite(z) && CONCERN[k] * z >= 2;
     out.z = {};
     for (const k of Object.keys(LABELS)) if (base[k]) { const z = zOf(k, cur[k]); out.z[k] = { value: cur[k], mean: base[k].mean, sd: base[k].sd, z, concern: !!CONCERN[k] && off(k, z) }; }
     const both = e => { const x = keyMetrics(e); return off('s1s2', zOf('s1s2', x.s1s2)) && off('delay', zOf('delay', x.delay)); };
+    // reasons are objects { t: English text, code, n }; the interface translates them by code
     const orange = [], yellow = [];
     // baseline pattern: S1-S2 >= 2 SD shorter AND S1->pulse >= 2 SD longer, on >= 2 of the last 3 days
     const recent = history.filter(e => sameSetup(e) && e.at > now - 3 * DAYMS && e.at < now).concat([current]);
     const days = new Set(recent.filter(both).map(e => Math.floor((now - (e.at ?? now)) / DAYMS)));
-    if (days.size >= 2) orange.push(`S1–S2 shorter and S1 → pulse longer than your baseline on ${days.size} of the last 3 days.`);
+    if (days.size >= 2) orange.push({ code: 'pattern', n: days.size, t: `S1–S2 shorter and S1 → pulse longer than your baseline on ${days.size} of the last 3 days.` });
     const hr = cur.hr;
-    if (hr > 120 || hr < 40) orange.push(`Resting heart rate ${Math.round(hr)} bpm.`);
-    if (cur.deficit >= 3) orange.push(`${cur.deficit} beats without pulse in this recording.`);
-    if ((hr >= 101 && hr <= 120) || (hr >= 40 && hr <= 49)) yellow.push(`Resting heart rate ${Math.round(hr)} bpm.`);
+    if (hr > 120 || hr < 40) orange.push({ code: 'hr', n: Math.round(hr), t: `Resting heart rate ${Math.round(hr)} bpm.` });
+    if (cur.deficit >= 3) orange.push({ code: 'def', n: cur.deficit, t: `${cur.deficit} beats without pulse in this recording.` });
+    if ((hr >= 101 && hr <= 120) || (hr >= 40 && hr <= 49)) yellow.push({ code: 'hr', n: Math.round(hr), t: `Resting heart rate ${Math.round(hr)} bpm.` });
     // provisional threshold from the spec, to be tuned on data
-    if (cur.nRMSSD > 0.10) yellow.push('Irregular intervals between beats.');
-    if (cur.deficit >= 1 && cur.deficit <= 2) yellow.push(`${cur.deficit} beat${cur.deficit > 1 ? 's' : ''} without pulse in this recording.`);
+    if (cur.nRMSSD > 0.10) yellow.push({ code: 'irr', t: 'Irregular intervals between beats.' });
+    if (cur.deficit >= 1 && cur.deficit <= 2) yellow.push({ code: 'def', n: cur.deficit, t: `${cur.deficit} beat${cur.deficit > 1 ? 's' : ''} without pulse in this recording.` });
     if (!days.size || days.size < 2) {
       const zs = out.z.s1s2 && out.z.s1s2.concern, zd = out.z.delay && out.z.delay.concern;
-      if (zs && zd) yellow.push('S1–S2 shorter and S1 → pulse longer than your baseline today.');
-      else if (zs) yellow.push('S1–S2 is shorter than your baseline today.');
-      else if (zd) yellow.push('S1 → pulse is longer than your baseline today (it also changes with the blood vessels).');
+      if (zs && zd) yellow.push({ code: 'both', t: 'S1–S2 shorter and S1 → pulse longer than your baseline today.' });
+      else if (zs) yellow.push({ code: 's1s2', t: 'S1–S2 is shorter than your baseline today.' });
+      else if (zd) yellow.push({ code: 'delay', t: 'S1 → pulse is longer than your baseline today (it also changes with the blood vessels).' });
     }
-    if (orange.length) { out.level = 'orange'; out.reasons = orange.concat(yellow); }
-    else if (yellow.length) { out.level = 'yellow'; out.reasons = yellow; }
-    else out.level = 'green';
+    const list = orange.length ? orange.concat(yellow) : yellow;
+    out.level = orange.length ? 'orange' : yellow.length ? 'yellow' : 'green';
+    out.reasons = list.map(x => x.t); out.reasonCodes = list.map(x => ({ code: x.code, n: x.n }));
     return out;
   }
 

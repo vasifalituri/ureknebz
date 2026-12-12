@@ -2,7 +2,7 @@
 
 ## Language
 - Talk to the user (the founder) in **Russian**: simply, without jargon. He is a medical student, not a programmer. Give exact steps: which button to press and what he should see.
-- Everything in the project is in **English**: app interface, code, comments, commit messages, docs. The founder prepares the Azerbaijani pitch deck himself.
+- Code, comments, commit messages and docs are in **English**. The app interface has three languages (English, Russian, Azerbaijani) in the `I18N` table of `index.src.html`: every new patient-facing text needs all three. Phone diagnostics and the technical test are developer tools and stay in English. The Azerbaijani texts were machine-written and need a native proofread.
 
 ## What this is
 A research prototype. A smartphone records heart sounds (microphone over the cardiac apex) and the fingertip pulse wave (finger on the camera) at the same time. The app pairs every heartbeat with its own pulse wave, measures intervals (S1→pulse, S1–S2) and compares them with the person's own baseline.
