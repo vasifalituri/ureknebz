@@ -141,6 +141,15 @@ check('audio offset', { audioOffset: 120, seed: 11 }, 1);
     const a = D.assess({ current: fake({ ivct: 200, lvet: 100, ivctLvet: 2, ptt: 900 }), history: [], now });
     ok(a.level === 'green', `notch-based metrics not used in the assessment (got ${a.level})`);
   }
+  { // S1-S2 is compared at 70 bpm: a slower pulse with a longer systole is not a change
+    ok(D.s1s2AtRef(330, 70) === 330 && D.s1s2AtRef(350, 60) === 330 && D.s1s2AtRef(300, 85) === 330, 'S1-S2 at 70 bpm: 2.0 ms per bpm');
+    ok(Number.isNaN(D.s1s2AtRef(330, NaN)), 'S1-S2 at 70 bpm: no heart rate, no value');
+    const hist = [12, 10, 9, 7, 5, 4].map(d => Object.assign(fake({}), { at: now - d * 864e5 }));
+    const slow = D.assess({ current: fake({ hrPCG: 60, hrPPG: 60, s1s2Med: 352 }), history: hist, now });
+    ok(slow.level === 'green' && !slow.z.s1s2.concern && Math.abs(slow.z.s1s2.value - 332) < 0.01, `slower pulse, longer systole: still green (got ${slow.level})`);
+    const short = D.assess({ current: fake({ hrPCG: 60, hrPPG: 60, s1s2Med: 325 }), history: hist, now });
+    ok(short.z.s1s2.concern === true, 'same raw S1-S2 range but slow pulse: shorter than baseline at 70 bpm');
+  }
   { // poor quality: no verdict and no numbers
     const raw = D.simulate({ seed: 3 });
     raw.ppg.r = raw.ppg.r.map(() => 200 + Math.random() * 2); raw.ppg.g = raw.ppg.g.map(() => 30 + Math.random());

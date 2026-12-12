@@ -161,7 +161,7 @@ details.card[open]>summary{margin-bottom:12px}
 </div>
 
 <div class="wrap">
-<header class="top"><div><div class="logo">Ürək<span>Nəbz</span></div><div class="ver"><span data-t="tag"></span> · v0.7.2</div></div><div class="lang" id="lang" role="group" aria-label="Language"><button data-v="az">AZ</button><button data-v="ru">RU</button><button data-v="en">EN</button></div></header>
+<header class="top"><div><div class="logo">Ürək<span>Nəbz</span></div><div class="ver"><span data-t="tag"></span> · v0.7.3</div></div><div class="lang" id="lang" role="group" aria-label="Language"><button data-v="az">AZ</button><button data-v="ru">RU</button><button data-v="en">EN</button></div></header>
 
 <section id="home" class="view on">
   <div class="intro">
@@ -1137,9 +1137,16 @@ const DSP = (() => {
   const DAYMS = 864e5;
   const LABELS = { hr: 'Heart rate', s1s2: 'S1–S2', delay: 'S1 → pulse' };
   const CONCERN = { s1s2: -1, delay: 1 };
+  // S1-S2 gets shorter as the heart beats faster, so days with a different pulse cannot be compared directly.
+  // It is brought to 70 bpm with a linear slope of 2.0 ms per bpm. The slope is the one of total systole in
+  // Weissler et al., Circulation 1968 (QS2: 2.1 men, 2.0 women); the 11 real recordings of 2026-12-11/12
+  // (one person, 61-84 bpm) give 2.1 ms per bpm. Provisional: to be tuned when recordings of more people exist.
+  const S1S2_REF_HR = 70, S1S2_SLOPE = 2.0;
+  function s1s2AtRef(s1s2, hr) { return Number.isFinite(s1s2) && Number.isFinite(hr) ? s1s2 + S1S2_SLOPE * (hr - S1S2_REF_HR) : NaN; }
   function keyMetrics(e) {
     const m = e.metrics || {}, hr = Number.isFinite(m.hrPCG) ? m.hrPCG : m.hrPPG;
-    return { hr, s1s2: m.s1s2Med, delay: m.delayMed, deficit: m.deficitN, nRMSSD: m.nRMSSD };
+    // the baseline comparison uses S1-S2 at 70 bpm
+    return { hr, s1s2: s1s2AtRef(m.s1s2Med, hr), delay: m.delayMed, deficit: m.deficitN, nRMSSD: m.nRMSSD };
   }
   function sdFloor(k, mu, sd) { return Math.max(Number.isFinite(sd) ? sd : 0, 0.03 * Math.abs(mu), k === 'hr' ? 3 : 5); }
   function assess({ current, history = [], now = Date.now(), symptoms = {} } = {}) {
@@ -1401,7 +1408,7 @@ const DSP = (() => {
     return { kind: o.kind === 'sim' ? 'sim' : 'file', created: o.created, mode: o.mode, cam: o.cam, device: o.device, meta: o.meta || null, pcg: { fs: o.pcg.fs, t0: o.pcg.t0, data }, ppg: o.ppg, acc: o.acc };
   }
 
-  return { assess, sliceRaw, seriesSummary, ppgWave, waveCorr, waveFeatures, stepResponse, specLine, analyze, simulate, serialize, deserialize, decimateAudio, median, pct, mean, std, filtfilt, band, butter };
+  return { assess, s1s2AtRef, S1S2_REF_HR, S1S2_SLOPE, sliceRaw, seriesSummary, ppgWave, waveCorr, waveFeatures, stepResponse, specLine, analyze, simulate, serialize, deserialize, decimateAudio, median, pct, mean, std, filtfilt, band, butter };
 })();
 if (typeof module !== 'undefined') module.exports = DSP;
 
@@ -1410,7 +1417,7 @@ if (typeof module !== 'undefined') module.exports = DSP;
 (() => {
 'use strict';
 const $ = s => document.querySelector(s);
-const APP_VER = '0.7.2';
+const APP_VER = '0.7.3';
 const views = ['home', 'more', 'rec', 'res', 'hist', 'diag', 'tset', 'tres', 'stage'];
 const NAVOF = { home: 'home', res: 'home', hist: 'hist', more: 'more', diag: 'more', tset: 'more', tres: 'more' }; // which tab is lit on each screen
 function show(id) { if (id !== 'diag' && D) stopDiag(); for (const v of views) $('#' + v).classList.toggle('on', v === id); document.querySelectorAll('#nav button').forEach(b => { if (b.dataset.v === NAVOF[id]) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }); if (id === 'home') renderHome(); if (id !== 'rec') window.scrollTo(0, 0); }
@@ -1575,6 +1582,8 @@ const I18N = {
   n_def_nc: ['not checked in this recording', 'в этой записи не проверялось', 'bu yazıda yoxlanılmadı'],
   t_sys: ['Systole (S1–S2)', 'Систола (S1–S2)', 'Sistola (S1–S2)'],
   n_sys: ['{p}% of the heart cycle', '{p}% сердечного цикла', 'ürək siklinin {p}%-i'],
+  t_sysc: ['S1–S2 at 70 bpm', 'S1–S2 при 70 уд/мин', 'S1–S2, 70 vur/dəq üçün'],
+  n_sysc: ['corrected for heart rate; compared with your baseline', 'с поправкой на частоту пульса; сравнивается с личной нормой', 'nəbz tezliyinə görə düzəlişlə; şəxsi norma ilə müqayisə olunur'],
   t_dia: ['Diastole (S2–S1)', 'Диастола (S2–S1)', 'Diastola (S2–S1)'],
   n_dia: ['heart cycle minus systole', 'сердечный цикл минус систола', 'ürək sikli minus sistola'],
   n_rel_spread: ['relative, spread ±{n} ms', 'относительный, разброс ±{n} мс', 'nisbi, səpələnmə ±{n} ms'],
@@ -2977,6 +2986,7 @@ function renderRes() {
   // diastole is the rest of the heart cycle: cycle length (from the heart rate) minus S1-S2
   const hrc = Number.isFinite(V.hrPCG) ? V.hrPCG : V.hrPPG;
   const dia = hrc > 0 && Number.isFinite(V.s1s2Med) ? 60000 / hrc - V.s1s2Med : NaN;
+  const sysc = DSP.s1s2AtRef(V.s1s2Med, hrc); // S1-S2 brought to 70 bpm, the value the baseline uses
   const nPairs = (R.pairs || []).filter(p => p.valid).length;
   $('#tiles').innerHTML = poor ? '' : [
     grp(T('g_rhythm')),
@@ -2987,6 +2997,7 @@ function renderRes() {
       : tile(T('t_def'), '—', '', T('n_def_nc')),
     grp(T('g_mech')),
     tile(T('t_sys'), fmt(V.s1s2Med), ms, sp('s1s2Med') || (Number.isFinite(V.systFrac) ? T('n_sys', { p: fmt(V.systFrac * 100) }) : '')),
+    Number.isFinite(sysc) ? tile(T('t_sysc'), fmt(sysc), ms, T('n_sysc')) : '',
     Number.isFinite(dia) && dia > 0 ? tile(T('t_dia'), fmt(dia), ms, T('n_dia')) : '',
     tile(T('s1p'), fmt(V.delayMed), ms, sp('delayMed') || (Number.isFinite(m.delayIQR) ? T('n_rel_spread', { n: fmt(m.delayIQR / 2) }) : T('n_rel'))),
     nPairs ? tile(T('t_pairs'), String(nPairs), '', T('n_pairs')) : '',
@@ -3034,7 +3045,7 @@ const noteText = A => (A.noteCodes && A.noteCodes.length ? A.noteCodes.map(c => 
 function renderBaseline() {
   const box = $('#baseBox'), A = R._assess;
   if (!A || !A.z) { box.innerHTML = `<h3>${T('b_title2')}</h3><p class="hint">${T('b_live_only')}</p>`; return; }
-  const rows = [['hr', T('b_hr'), T('bpm')], ['s1s2', T('t_sys'), T('ms')], ['delay', T('s1p'), T('ms')]];
+  const rows = [['hr', T('b_hr'), T('bpm')], ['s1s2', T('t_sysc'), T('ms')], ['delay', T('s1p'), T('ms')]];
   if (!Object.keys(A.z).length) { box.innerHTML = `<h3>${T('b_title')}</h3><p class="hint">${esc(noteText(A))} ${T('b_daily')}</p>`; return; }
   box.innerHTML = `<h3>${T('b_title')}</h3><div style="overflow-x:auto"><table class="cmp"><tr><th>${T('b_measure')}</th><th>${T('b_now')}</th><th>${T('b_base')}</th><th>z</th><th>${T('b_status')}</th></tr>${rows.map(([k, name, u]) => {
     const z = A.z[k];

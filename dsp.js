@@ -625,9 +625,16 @@ const DSP = (() => {
   const DAYMS = 864e5;
   const LABELS = { hr: 'Heart rate', s1s2: 'S1–S2', delay: 'S1 → pulse' };
   const CONCERN = { s1s2: -1, delay: 1 };
+  // S1-S2 gets shorter as the heart beats faster, so days with a different pulse cannot be compared directly.
+  // It is brought to 70 bpm with a linear slope of 2.0 ms per bpm. The slope is the one of total systole in
+  // Weissler et al., Circulation 1968 (QS2: 2.1 men, 2.0 women); the 11 real recordings of 2026-12-11/12
+  // (one person, 61-84 bpm) give 2.1 ms per bpm. Provisional: to be tuned when recordings of more people exist.
+  const S1S2_REF_HR = 70, S1S2_SLOPE = 2.0;
+  function s1s2AtRef(s1s2, hr) { return Number.isFinite(s1s2) && Number.isFinite(hr) ? s1s2 + S1S2_SLOPE * (hr - S1S2_REF_HR) : NaN; }
   function keyMetrics(e) {
     const m = e.metrics || {}, hr = Number.isFinite(m.hrPCG) ? m.hrPCG : m.hrPPG;
-    return { hr, s1s2: m.s1s2Med, delay: m.delayMed, deficit: m.deficitN, nRMSSD: m.nRMSSD };
+    // the baseline comparison uses S1-S2 at 70 bpm
+    return { hr, s1s2: s1s2AtRef(m.s1s2Med, hr), delay: m.delayMed, deficit: m.deficitN, nRMSSD: m.nRMSSD };
   }
   function sdFloor(k, mu, sd) { return Math.max(Number.isFinite(sd) ? sd : 0, 0.03 * Math.abs(mu), k === 'hr' ? 3 : 5); }
   function assess({ current, history = [], now = Date.now(), symptoms = {} } = {}) {
@@ -889,6 +896,6 @@ const DSP = (() => {
     return { kind: o.kind === 'sim' ? 'sim' : 'file', created: o.created, mode: o.mode, cam: o.cam, device: o.device, meta: o.meta || null, pcg: { fs: o.pcg.fs, t0: o.pcg.t0, data }, ppg: o.ppg, acc: o.acc };
   }
 
-  return { assess, sliceRaw, seriesSummary, ppgWave, waveCorr, waveFeatures, stepResponse, specLine, analyze, simulate, serialize, deserialize, decimateAudio, median, pct, mean, std, filtfilt, band, butter };
+  return { assess, s1s2AtRef, S1S2_REF_HR, S1S2_SLOPE, sliceRaw, seriesSummary, ppgWave, waveCorr, waveFeatures, stepResponse, specLine, analyze, simulate, serialize, deserialize, decimateAudio, median, pct, mean, std, filtfilt, band, butter };
 })();
 if (typeof module !== 'undefined') module.exports = DSP;

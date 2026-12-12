@@ -36,6 +36,7 @@ v1.1: `S1S2` and `S1toPulse` are used. The rows from `S2toNotch` down are **in d
 | Metric | Formula | Meaning |
 |---|---|---|
 | `S1S2` | S2 − S1 | mechanical systole (sound only; no device latency) |
+| `S1S2_70` | `S1S2 + 2.0 × (HR − 70)` | S1–S2 brought to 70 bpm (app v0.7.3). The baseline comparison uses this value, so days with a different pulse can be compared. Slope 2.0 ms/bpm: Weissler 1968 gives 2.1 (men) and 2.0 (women) for total systole QS2; our 11 real recordings (one person, 61–84 bpm) give 2.1. **Provisional**, to be tuned on more people. |
 | `S1toPulse` | foot − S1 | = IVCT + PTT (+ device offset). Keep, but show as relative |
 | `S2toNotch` | notch − S2 | ≈ PTT (+ the same device offset) |
 | `IVCT` | `S1toPulse − S2toNotch` | isovolumic contraction time; **device offset cancels** |
