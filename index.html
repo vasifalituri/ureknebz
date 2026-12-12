@@ -161,7 +161,7 @@ details.card[open]>summary{margin-bottom:12px}
 </div>
 
 <div class="wrap">
-<header class="top"><div><div class="logo">Ürək<span>Nəbz</span></div><div class="ver"><span data-t="tag"></span> · v0.8.0</div></div><div class="lang" id="lang" role="group" aria-label="Language"><button data-v="az">AZ</button><button data-v="ru">RU</button><button data-v="en">EN</button></div></header>
+<header class="top"><div><div class="logo">Ürək<span>Nəbz</span></div><div class="ver"><span data-t="tag"></span> · v0.8.1</div></div><div class="lang" id="lang" role="group" aria-label="Language"><button data-v="az">AZ</button><button data-v="ru">RU</button><button data-v="en">EN</button></div></header>
 
 <section id="home" class="view on">
   <div class="intro">
@@ -240,7 +240,7 @@ details.card[open]>summary{margin-bottom:12px}
   <div class="card">
     <h3 data-t="ai_title"></h3>
     <p class="hint" style="margin-top:0" data-t="ai_set_hint"></p>
-    <input id="aiKey" class="inp" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-…" aria-label="API key">
+    <input id="aiKey" class="inp" type="password" autocomplete="off" spellcheck="false" placeholder="AIza…" aria-label="API key">
     <div class="row2" style="margin-top:10px"><button class="btn sec" id="bAiSave" data-t="ai_save"></button><button class="btn sec" id="bAiDel" data-t="ai_del"></button></div>
     <div id="aiSetMsg"></div>
   </div>
@@ -1499,24 +1499,24 @@ const I18N = {
   open_file: ['Open recording (.json)', 'Открыть запись (.json)', 'Yazını aç (.json)'],
   open_ref: ['Open reference recording ({d}, {q})', 'Открыть эталонную запись ({d}, {q})', 'Etalon yazını aç ({d}, {q})'],
   ai_title: ['AI explanation', 'Пояснение ИИ', 'Süni intellekt izahı'],
-  ai_set_hint: ['Optional. Paste your own Claude API key to switch it on. The key stays on this phone. Only when you press the AI button, the numbers of the measurement are sent to Anthropic (Claude): no sound, no video, no name.', 'По желанию. Вставьте свой ключ Claude API, чтобы включить. Ключ хранится только в этом телефоне. Только когда вы нажимаете кнопку ИИ, цифры измерения отправляются в Anthropic (Claude): без звука, без видео, без имени.', 'İstəyə görə. Aktiv etmək üçün öz Claude API açarınızı yapışdırın. Açar yalnız bu telefonda saxlanılır. Yalnız Sİ düyməsini basdıqda ölçmənin rəqəmləri Anthropic-ə (Claude) göndərilir: səs, video və ad göndərilmir.'],
+  ai_set_hint: ['Optional. Paste an API key to switch it on: a free Google Gemini key from aistudio.google.com works; OpenRouter and Claude keys work too. The key stays on this phone. Only when you press the AI button, the numbers of the measurement are sent to that AI service: no sound, no video, no name.', 'По желанию. Вставьте API-ключ, чтобы включить: подходит бесплатный ключ Google Gemini с aistudio.google.com; ключи OpenRouter и Claude тоже работают. Ключ хранится только в этом телефоне. Только когда вы нажимаете кнопку ИИ, цифры измерения отправляются в этот сервис ИИ: без звука, без видео, без имени.', 'İstəyə görə. Aktiv etmək üçün API açarı yapışdırın: aistudio.google.com saytından pulsuz Google Gemini açarı uyğundur; OpenRouter və Claude açarları da işləyir. Açar yalnız bu telefonda saxlanılır. Yalnız Sİ düyməsini basdıqda ölçmənin rəqəmləri həmin Sİ xidmətinə göndərilir: səs, video və ad göndərilmir.'],
   ai_save: ['Save key', 'Сохранить ключ', 'Açarı saxla'],
   ai_del: ['Remove key', 'Удалить ключ', 'Açarı sil'],
-  ai_saved: ['Key saved. AI explanation is on.', 'Ключ сохранён. Пояснение ИИ включено.', 'Açar saxlanıldı. Sİ izahı aktivdir.'],
+  ai_saved: ['Key saved ({p}). AI explanation is on.', 'Ключ сохранён ({p}). Пояснение ИИ включено.', 'Açar saxlanıldı ({p}). Sİ izahı aktivdir.'],
   ai_removed: ['Key removed. Nothing is sent anywhere.', 'Ключ удалён. Никуда ничего не отправляется.', 'Açar silindi. Heç yerə heç nə göndərilmir.'],
-  ai_on: ['A key is saved on this phone.', 'Ключ сохранён в этом телефоне.', 'Açar bu telefonda saxlanılıb.'],
-  ai_badkey: ['This does not look like a Claude API key (it starts with sk-ant-).', 'Это не похоже на ключ Claude API (он начинается с sk-ant-).', 'Bu, Claude API açarına oxşamır (sk-ant- ilə başlayır).'],
-  ai_nokey: ['Off. To switch it on, add a Claude API key in More.', 'Выключено. Чтобы включить, добавьте ключ Claude API в разделе «Ещё».', 'Sönülüdür. Aktiv etmək üçün «Daha çox» bölməsində Claude API açarı əlavə edin.'],
+  ai_on: ['A key is saved on this phone: {p}.', 'Ключ сохранён в этом телефоне: {p}.', 'Açar bu telefonda saxlanılıb: {p}.'],
+  ai_badkey: ['This does not look like an API key. Copy the whole key, without spaces.', 'Это не похоже на API-ключ. Скопируйте ключ целиком, без пробелов.', 'Bu, API açarına oxşamır. Açarı tam, boşluqsuz kopyalayın.'],
+  ai_nokey: ['Off. To switch it on, add an API key in More.', 'Выключено. Чтобы включить, добавьте API-ключ в разделе «Ещё».', 'Sönülüdür. Aktiv etmək üçün «Daha çox» bölməsində API açarı əlavə edin.'],
   ai_btn: ['Explain this measurement', 'Пояснить это измерение', 'Bu ölçməni izah et'],
   ai_btn_hist: ['Describe the trend', 'Описать динамику', 'Dinamikanı təsvir et'],
   ai_again: ['Ask again', 'Спросить ещё раз', 'Yenidən soruş'],
   ai_wait: ['The AI is reading the numbers…', 'ИИ читает цифры…', 'Sİ rəqəmləri oxuyur…'],
-  ai_sends: ['Sends the numbers of this screen to Anthropic (Claude). No sound, no video, no name.', 'Отправляет цифры с этого экрана в Anthropic (Claude). Без звука, без видео, без имени.', 'Bu ekrandakı rəqəmləri Anthropic-ə (Claude) göndərir. Səs, video və ad göndərilmir.'],
-  ai_foot: ['Written by AI (Claude) from the numbers above. It can be wrong. Not a diagnosis.', 'Написано ИИ (Claude) по цифрам выше. ИИ может ошибаться. Это не диагноз.', 'Yuxarıdakı rəqəmlər əsasında Sİ (Claude) tərəfindən yazılıb. Sİ səhv edə bilər. Bu, diaqnoz deyil.'],
+  ai_sends: ['Sends the numbers of this screen to {p}. No sound, no video, no name.', 'Отправляет цифры с этого экрана в {p}. Без звука, без видео, без имени.', 'Bu ekrandakı rəqəmləri {p} xidmətinə göndərir. Səs, video və ad göndərilmir.'],
+  ai_foot: ['Written by AI ({m}) from the numbers above. It can be wrong. Not a diagnosis.', 'Написано ИИ ({m}) по цифрам выше. ИИ может ошибаться. Это не диагноз.', 'Yuxarıdakı rəqəmlər əsasında Sİ ({m}) tərəfindən yazılıb. Sİ səhv edə bilər. Bu, diaqnoz deyil.'],
   ai_hist_need: ['The trend needs at least 3 saved measurements.', 'Для динамики нужно минимум 3 сохранённых измерения.', 'Dinamika üçün ən azı 3 saxlanılmış ölçmə lazımdır.'],
   ai_err_net: ['No internet connection. The AI explanation needs internet; the measurement itself does not.', 'Нет интернета. Пояснению ИИ нужен интернет; самому измерению он не нужен.', 'İnternet yoxdur. Sİ izahı üçün internet lazımdır; ölçmənin özü üçün lazım deyil.'],
   ai_err_key: ['The key was not accepted. Check it in More.', 'Ключ не принят. Проверьте его в разделе «Ещё».', 'Açar qəbul edilmədi. «Daha çox» bölməsində yoxlayın.'],
-  ai_err_rate: ['Too many requests or the service is busy. Try again in a minute.', 'Слишком много запросов или сервис занят. Попробуйте через минуту.', 'Sorğular çoxdur və ya xidmət məşğuldur. Bir dəqiqədən sonra yenidən cəhd edin.'],
+  ai_err_rate: ['The free limit is used up for now or the service is busy. Try again in a minute.', 'Бесплатный лимит пока исчерпан или сервис занят. Попробуйте через минуту.', 'Pulsuz limit hələlik bitib və ya xidmət məşğuldur. Bir dəqiqədən sonra yenidən cəhd edin.'],
   ai_err_time: ['The AI did not answer in time. Try again.', 'ИИ не ответил вовремя. Попробуйте ещё раз.', 'Sİ vaxtında cavab vermədi. Yenidən cəhd edin.'],
   ai_err_empty: ['The AI gave no answer. Try again.', 'ИИ не дал ответа. Попробуйте ещё раз.', 'Sİ cavab vermədi. Yenidən cəhd edin.'],
   ai_err_api: ['The AI service returned an error: {m}', 'Сервис ИИ вернул ошибку: {m}', 'Sİ xidməti xəta qaytardı: {m}'],
@@ -1532,7 +1532,7 @@ const I18N = {
   ttest: ['Technical test mode', 'Режим технического теста', 'Texniki test rejimi'],
   about_title: ['About', 'О приложении', 'Tətbiq haqqında'],
   about1: ['ÜrəkNəbz records heart sounds and the fingertip pulse wave at the same time, pairs every heartbeat with its own pulse wave and follows the intervals over time against your own baseline.', 'ÜrəkNəbz одновременно записывает тоны сердца и пульсовую волну в пальце, сопоставляет каждый удар сердца с его пульсовой волной и следит за интервалами во времени относительно вашей личной нормы.', 'ÜrəkNəbz ürək tonlarını və barmaqdakı nəbz dalğasını eyni vaxtda yazır, hər ürək vurğusunu öz nəbz dalğası ilə uyğunlaşdırır və intervalları zamanla şəxsi normanıza görə izləyir.'],
-  about2: ['Recordings stay on this phone: no accounts, no servers. Only if you switch on the AI explanation and press its button, the numbers of a measurement are sent to Anthropic (Claude).', 'Записи остаются на этом телефоне: без аккаунтов и серверов. Только если вы включили пояснение ИИ и нажали его кнопку, цифры измерения отправляются в Anthropic (Claude).', 'Yazılar bu telefonda qalır: hesab və server yoxdur. Yalnız Sİ izahını aktiv edib düyməsini basdıqda ölçmənin rəqəmləri Anthropic-ə (Claude) göndərilir.'],
+  about2: ['Recordings stay on this phone: no accounts, no servers. Only if you switch on the AI explanation and press its button, the numbers of a measurement are sent to the AI service whose key you saved.', 'Записи остаются на этом телефоне: без аккаунтов и серверов. Только если вы включили пояснение ИИ и нажали его кнопку, цифры измерения отправляются в сервис ИИ, ключ которого вы сохранили.', 'Yazılar bu telefonda qalır: hesab və server yoxdur. Yalnız Sİ izahını aktiv edib düyməsini basdıqda ölçmənin rəqəmləri açarını saxladığınız Sİ xidmətinə göndərilir.'],
   about3: ['It is a research prototype: it does not diagnose and cannot rule out heart disease.', 'Это исследовательский прототип: он не ставит диагноз и не может исключить болезнь сердца.', 'Bu, tədqiqat prototipidir: diaqnoz qoymur və ürək xəstəliyini istisna edə bilməz.'],
   offline_ok: ['Works offline: ready', 'Работает без интернета: готово', 'İnternetsiz işləyir: hazırdır'],
   offline_no: ['Works offline: not yet (open once with internet)', 'Без интернета пока не работает (откройте один раз с интернетом)', 'İnternetsiz hələ işləmir (bir dəfə internetlə açın)'],
@@ -3120,6 +3120,9 @@ function renderVerdict(raw, V, label, isTest) {
 const AI_URL = 'https://api.anthropic.com/v1/messages', AI_MODEL = 'claude-opus-5-5';
 const AI_LANG = { en: 'English', ru: 'Russian', az: 'Azerbaijani' };
 const aiKey = () => store.get('urek.aikey', '');
+// the kind of key decides the service: Anthropic keys start with sk-ant-, OpenRouter keys with sk-or-, anything else is a Google Gemini key
+const aiProv = (k = aiKey()) => (/^sk-ant-/.test(k) ? 'claude' : /^sk-or-/.test(k) ? 'openrouter' : k ? 'gemini' : '');
+const AI_NAME = { claude: 'Anthropic Claude', openrouter: 'OpenRouter', gemini: 'Google Gemini' };
 const AI_SYSTEM = lang => `You write short explanations inside ÜrəkNəbz, a research prototype phone app. The app records heart sounds with the phone microphone held on the chest and, at the same time, the pulse wave with the camera under a finger, and computes timing numbers from the two signals. Your reader is an ordinary person looking at their own result on a phone, not a clinician.
 
 The app is not a medical device and does not diagnose, so neither do you. Do not name or hint at any disease or condition, do not say that the heart is healthy or unhealthy, and do not give treatment or medication advice. Say what the numbers are and, when a personal baseline is given, how this measurement compares with the person's own earlier ones. If the app flagged the measurement (yellow or orange), say calmly that the app marked it as different from this person's usual, that repeating the measurement at rest is a good first step, and that the saved recordings can be shown to a doctor if it repeats.
@@ -3153,38 +3156,98 @@ function aiPayloadHist() {
   const h = store.get('urek.hist', []).filter(x => x.grip === set.grip && x.cam === set.cam).slice(-30);
   return { position: set.grip, camera: set.cam, measurements: h.map(x => ({ date: String(x.ts).slice(0, 16), signal_quality: x.label, pulse_bpm: r1(x.hrPPG), s1s2_ms: r1(x.s1s2), s1s2_at_70bpm_ms: r1(DSP.s1s2AtRef(x.s1s2, Number.isFinite(x.hrPCG) ? x.hrPCG : x.hrPPG)), s1_to_pulse_ms_device_relative: r1(x.delay), beats_without_pulse: Number.isFinite(x.def) ? x.def : null, irregularity_nRMSSD: r1(x.nrmssd, 2) })) };
 }
+// One request with a time limit; network failures become a translated message.
+async function aiFetch(url, opt) {
+  const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 60000);
+  try {
+    const res = await fetch(url, Object.assign({ signal: ac.signal }, opt));
+    let j = null; try { j = await res.json(); } catch (e) { }
+    return { res, j };
+  } catch (e) { throw new Error(T(e.name === 'AbortError' ? 'ai_err_time' : 'ai_err_net')); } finally { clearTimeout(tm); }
+}
+const aiMsg = r => (r.j && r.j.error && r.j.error.message ? String(r.j.error.message) : '');
+const aiKeyBad = r => r.res.status === 401 || /api[ _-]?key|unauthori|no auth|user not found/i.test(aiMsg(r));
+function aiFail(r) {
+  if (aiKeyBad(r)) throw new Error(T('ai_err_key'));
+  if (r.res.status === 429 || r.res.status === 529 || r.res.status === 503) throw new Error(T('ai_err_rate'));
+  throw new Error(T('ai_err_api', { m: r.res.status + ' ' + aiMsg(r).slice(0, 200) }));
+}
+async function aiClaude(sys, user) {
+  const body = { model: AI_MODEL, max_tokens: 3000, output_config: { effort: 'low' }, system: sys, messages: [{ role: 'user', content: user }] };
+  const head = { 'content-type': 'application/json', 'x-api-key': aiKey(), 'anthropic-version': '2026-10-21', 'anthropic-dangerous-direct-browser-access': 'true' };
+  // server-side fallback: if a safety filter declines the request, the API reruns it on another model in the same call
+  let r = await aiFetch(AI_URL, { method: 'POST', headers: Object.assign({ 'anthropic-beta': 'server-side-fallback-2026-07-01' }, head), body: JSON.stringify(Object.assign({ fallbacks: 'default' }, body)) });
+  if (r.res.status === 400) r = await aiFetch(AI_URL, { method: 'POST', headers: head, body: JSON.stringify(body) }); // an account without the fallback beta still gets an answer
+  if (!r.res.ok) aiFail(r);
+  const j = r.j;
+  return { model: (j && j.model) || AI_MODEL, text: j && j.stop_reason !== 'refusal' && Array.isArray(j.content) ? j.content.filter(b => b.type === 'text').map(b => b.text).join('').trim() : '' };
+}
+// Google Gemini: the free tier covers some models and not others, and the list changes. So the app asks the service which
+// models this key can see, tries the newest and largest first and moves down until one answers.
+function geminiRank(models) {
+  const bad = /image|tts|audio|embed|live|robot|computer|gemma|learnlm|aqa|lyria|veo|imagen|banana|vision|dialog|research|guard|customtools/i, seen = new Set();
+  return (models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent') && /^models\/gemini-/.test(m.name) && !bad.test(m.name))
+    .map(m => ({ n: m.name, v: Number((m.name.match(/gemini-(\d+(?:\.\d+)?)/) || [0, 0])[1]), tier: /lite/.test(m.name) ? 1 : /flash/.test(m.name) ? 2 : 3, stable: /preview|exp|latest/.test(m.name) ? 0 : 1, fam: m.name.replace(/-(preview|exp|latest).*$/, '').replace(/-\d{3,}$/, '') }))
+    .sort((a, b) => b.v - a.v || b.tier - a.tier || b.stable - a.stable || a.n.length - b.n.length)
+    .filter(x => (seen.has(x.fam) ? false : (seen.add(x.fam), true))).map(x => x.n);
+}
+const GEM = { key: '', list: null, skip: {} };
+async function aiGemini(sys, user) {
+  const B = 'https://generativelanguage.googleapis.com/v1beta/', H = { 'content-type': 'application/json', 'x-goog-api-key': aiKey() };
+  if (GEM.key !== aiKey() || !GEM.list) {
+    const L = await aiFetch(B + 'models?pageSize=1000', { headers: { 'x-goog-api-key': aiKey() } });
+    if (!L.res.ok) aiFail(L);
+    GEM.key = aiKey(); GEM.list = geminiRank(L.j && L.j.models); GEM.skip = {};
+  }
+  let last = null, tries = 0;
+  for (const name of GEM.list) {
+    if (GEM.skip[name] > Date.now() || tries >= 12) continue;
+    tries++;
+    const r = last = await aiFetch(B + name + ':generateContent', { method: 'POST', headers: H, body: JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents: [{ role: 'user', parts: [{ text: user }] }], generationConfig: { maxOutputTokens: 3000 } }) });
+    if (r.res.ok) {
+      const c = r.j && r.j.candidates && r.j.candidates[0], text = ((c && c.content && c.content.parts) || []).filter(p => !p.thought && p.text).map(p => p.text).join('').trim();
+      if (text) return { text, model: name.replace('models/', '') };
+      continue;
+    }
+    if (aiKeyBad(r)) aiFail(r);
+    // not in the free tier, quota used up or busy: leave this model alone for a while and try the next one
+    GEM.skip[name] = Date.now() + (r.res.status === 429 || r.res.status >= 500 ? 120000 : 3600000);
+  }
+  if (last && !last.res.ok) aiFail(last);
+  return { text: '', model: '' };
+}
+// OpenRouter: models that cost nothing, largest first; the last entry lets the service pick any free model.
+const OR_MODELS = ['nvidia/nemotron-3-ultra-550b-a55b:free', 'meta/muse-ember-1.1:free', 'google/gemma-4-31b-it:free', 'openrouter/free'];
+async function aiOpenRouter(sys, user) {
+  let last = null;
+  for (const model of OR_MODELS) {
+    const r = last = await aiFetch('https://openrouter.ai/api/v1/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + aiKey() }, body: JSON.stringify({ model, max_tokens: 3000, messages: [{ role: 'system', content: sys }, { role: 'user', content: user }] }) });
+    if (r.res.ok) {
+      const m = r.j && r.j.choices && r.j.choices[0] && r.j.choices[0].message, text = m && typeof m.content === 'string' ? m.content.trim() : '';
+      if (text) return { text, model: (r.j.model || model).replace(':free', '') };
+      continue;
+    }
+    if (aiKeyBad(r)) aiFail(r);
+  }
+  if (last && !last.res.ok) aiFail(last);
+  return { text: '', model: '' };
+}
 async function aiAsk(task, payload) {
   if (navigator.onLine === false) throw new Error(T('ai_err_net'));
-  const body = { model: AI_MODEL, max_tokens: 3000, output_config: { effort: 'low' }, system: AI_SYSTEM(AI_LANG[LANG]), messages: [{ role: 'user', content: task + '\n\n<data>\n' + JSON.stringify(payload, null, 1) + '\n</data>' }] };
-  const head = { 'content-type': 'application/json', 'x-api-key': aiKey(), 'anthropic-version': '2026-10-21', 'anthropic-dangerous-direct-browser-access': 'true' };
-  const call = async withFallback => {
-    const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 60000);
-    try {
-      // server-side fallback: if a safety filter declines the request, the API reruns it on another model in the same call
-      return await fetch(AI_URL, { method: 'POST', signal: ac.signal, headers: withFallback ? Object.assign({ 'anthropic-beta': 'server-side-fallback-2026-07-01' }, head) : head, body: JSON.stringify(withFallback ? Object.assign({ fallbacks: 'default' }, body) : body) });
-    } catch (e) { throw new Error(T(e.name === 'AbortError' ? 'ai_err_time' : 'ai_err_net')); } finally { clearTimeout(tm); }
-  };
-  let res = await call(true);
-  if (res.status === 400) res = await call(false); // an account without the fallback beta still gets an answer
-  let j = null; try { j = await res.json(); } catch (e) { }
-  if (!res.ok) {
-    if (res.status === 401 || res.status === 403) throw new Error(T('ai_err_key'));
-    if (res.status === 429 || res.status === 529 || res.status === 503) throw new Error(T('ai_err_rate'));
-    throw new Error(T('ai_err_api', { m: res.status + (j && j.error && j.error.message ? ' ' + j.error.message : '') }));
-  }
-  const txt = j && j.stop_reason !== 'refusal' && Array.isArray(j.content) ? j.content.filter(b => b.type === 'text').map(b => b.text).join('').trim() : '';
-  if (!txt) throw new Error(T('ai_err_empty'));
-  return txt;
+  const sys = AI_SYSTEM(AI_LANG[LANG]), user = task + '\n\n<data>\n' + JSON.stringify(payload, null, 1) + '\n</data>';
+  const out = await ({ claude: aiClaude, gemini: aiGemini, openrouter: aiOpenRouter })[aiProv()](sys, user);
+  if (!out.text) throw new Error(T('ai_err_empty'));
+  return out;
 }
 function aiBody(S, id, key) {
   if (!aiKey()) return `<p class="hint" style="margin:0">${T('ai_nokey')}</p>`;
   if (S && S.busy) return `<p class="hint" style="margin:0">${T('ai_wait')}</p>`;
-  const out = S && S.text && S.lang === LANG ? `<p class="aitext">${esc(S.text).replace(/\n+/g, '<br>')}</p><p class="hint" style="margin-bottom:12px">${T('ai_foot')}</p>` : '';
-  return out + (S && S.err ? `<p class="err" style="margin-bottom:12px">${esc(S.err)}</p>` : '') + `<button class="btn sec" id="${id}" style="margin:0">${T(out ? 'ai_again' : key)}</button>` + (out ? '' : `<p class="hint" style="margin-bottom:0">${T('ai_sends')}</p>`);
+  const out = S && S.text && S.lang === LANG ? `<p class="aitext">${esc(S.text).replace(/\n+/g, '<br>')}</p><p class="hint" style="margin-bottom:12px">${T('ai_foot', { m: esc(S.model || AI_NAME[aiProv()]) })}</p>` : '';
+  return out + (S && S.err ? `<p class="err" style="margin-bottom:12px">${esc(S.err)}</p>` : '') + `<button class="btn sec" id="${id}" style="margin:0">${T(out ? 'ai_again' : key)}</button>` + (out ? '' : `<p class="hint" style="margin-bottom:0">${T('ai_sends', { p: AI_NAME[aiProv()] })}</p>`);
 }
 async function aiRun(holder, task, payload, redraw) {
   holder._ai = { busy: true }; redraw();
-  try { holder._ai = { text: await aiAsk(task, payload), lang: LANG }; } catch (e) { holder._ai = { err: e.message }; }
+  try { holder._ai = Object.assign(await aiAsk(task, payload), { lang: LANG }); } catch (e) { holder._ai = { err: e.message }; }
   redraw();
 }
 function renderAi() {
@@ -3202,10 +3265,10 @@ function renderAiHist() {
   if ($('#bAiHist')) $('#bAiHist').onclick = () => { AIH._for = set.grip + set.cam + p.measurements.length; aiRun(AIH, 'Describe how this person\'s measurements changed over time: what stays stable, what drifts and in which direction, and how much data there is to judge from.', p, renderAiHist); };
 }
 function paintAiKey(msg) {
-  $('#aiSetMsg').innerHTML = msg ? `<p class="${msg[0]}" style="margin:10px 0 0">${T(msg[1])}</p>` : aiKey() ? `<p class="hint" style="margin-bottom:0">${T('ai_on')}</p>` : '';
+  $('#aiSetMsg').innerHTML = msg ? `<p class="${msg[0]}" style="margin:10px 0 0">${T(msg[1], { p: AI_NAME[aiProv()] })}</p>` : aiKey() ? `<p class="hint" style="margin-bottom:0">${T('ai_on', { p: AI_NAME[aiProv()] })}</p>` : '';
   $('#bAiDel').style.display = aiKey() ? '' : 'none';
 }
-$('#bAiSave').onclick = () => { const k = $('#aiKey').value.trim(); if (!/^sk-ant-\S{20,}$/.test(k)) return paintAiKey(['err', 'ai_badkey']); store.set('urek.aikey', k); $('#aiKey').value = ''; paintAiKey(['ok-msg', 'ai_saved']); };
+$('#bAiSave').onclick = () => { const k = $('#aiKey').value.trim(); if (!/^[\w.\-]{25,}$/.test(k)) return paintAiKey(['err', 'ai_badkey']); store.set('urek.aikey', k); $('#aiKey').value = ''; paintAiKey(['ok-msg', 'ai_saved']); };
 $('#bAiDel').onclick = () => { store.set('urek.aikey', ''); $('#aiKey').value = ''; paintAiKey(['ok-msg', 'ai_removed']); };
 paintAiKey();
 
