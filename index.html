@@ -157,7 +157,7 @@ details.card[open]>summary{margin-bottom:12px}
 </div>
 
 <div class="wrap">
-<header class="top"><div><div class="logo">Ürək<span>Nəbz</span></div><div class="ver"><span data-t="tag"></span> · v0.7.0</div></div><div class="lang" id="lang" role="group" aria-label="Language"><button data-v="az">AZ</button><button data-v="ru">RU</button><button data-v="en">EN</button></div></header>
+<header class="top"><div><div class="logo">Ürək<span>Nəbz</span></div><div class="ver"><span data-t="tag"></span> · v0.7.1</div></div><div class="lang" id="lang" role="group" aria-label="Language"><button data-v="az">AZ</button><button data-v="ru">RU</button><button data-v="en">EN</button></div></header>
 
 <section id="home" class="view on">
   <div class="intro">
@@ -1384,7 +1384,7 @@ if (typeof module !== 'undefined') module.exports = DSP;
 (() => {
 'use strict';
 const $ = s => document.querySelector(s);
-const APP_VER = '0.7.0';
+const APP_VER = '0.7.1';
 const views = ['home', 'more', 'rec', 'res', 'hist', 'diag', 'tset', 'tres', 'stage'];
 const NAVOF = { home: 'home', res: 'home', hist: 'hist', more: 'more', diag: 'more', tset: 'more', tres: 'more' }; // which tab is lit on each screen
 function show(id) { if (id !== 'diag' && D) stopDiag(); for (const v of views) $('#' + v).classList.toggle('on', v === id); document.querySelectorAll('#nav button').forEach(b => { if (b.dataset.v === NAVOF[id]) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }); if (id === 'home') renderHome(); if (id !== 'rec') window.scrollTo(0, 0); }
@@ -1530,6 +1530,7 @@ const I18N = {
   sq_good: ['Signal quality: good', 'Качество сигнала: хорошее', 'Siqnalın keyfiyyəti: yaxşı'],
   sq_fair: ['Signal quality: fair', 'Качество сигнала: среднее', 'Siqnalın keyfiyyəti: orta'],
   sq_poor: ['Weak signal: please measure again', 'Слабый сигнал: измерьте ещё раз', 'Siqnal zəifdir: yenidən ölçün'],
+  sq_anch: [' · pulse wave weak: each pulse was found by its heart sound', ' · пульсовая волна слабая: каждый пульс найден по тону сердца', ' · nəbz dalğası zəifdir: hər nəbz ürək tonuna görə tapılıb'],
   series_used: [' · series: {a} of {b} parts usable', ' · серия: пригодны {a} из {b} частей', ' · seriya: {b} hissədən {a} hissə yararlıdır'],
   g_rhythm: ['Rhythm', 'Ритм', 'Ritm'], g_mech: ['Heart mechanics', 'Механика сердца', 'Ürəyin mexanikası'],
   t_pulse: ['Pulse (camera)', 'Пульс (камера)', 'Nəbz (kamera)'],
@@ -2940,7 +2941,7 @@ function renderRes() {
     : raw.kind === 'ref' ? `<div class="banner ref">${T('ref_banner', { d: when })}</div>`
     : raw.kind === 'file' ? `<div class="banner file">${T('file_banner', { d: when })}</div>` : '';
   renderVerdict(raw, V, LBL, isTest);
-  $('#resBadge').innerHTML = `<div class="badge ${LBL}"><span class="dot"></span><span>${T('sq_' + LBL)} (${R.score}/100)${SER ? T('series_used', { a: SER.sum.used, b: SER.sum.n }) : ''}</span></div>`;
+  $('#resBadge').innerHTML = `<div class="badge ${LBL}"><span class="dot"></span><span>${qualText()}${SER ? T('series_used', { a: SER.sum.used, b: SER.sum.n }) : ''}</span></div>`;
   const poor = LBL === 'poor';
   const sp = k => SER && Number.isFinite(SER.sum.spread[k]) ? T('n_mean', { n: SER.sum.used, s: fmt(SER.sum.spread[k], k.startsWith('hr') ? 1 : 0) }) : '';
   const grp = t => `<div class="grp">${t}</div>`;
@@ -2978,6 +2979,12 @@ function renderRes() {
     $('#resTest').innerHTML = `<div class="row2"><button class="btn sec" id="bTNextR">Next volunteer</button><button class="btn sec" id="bTResR">Test results</button></div>`;
     $('#bTNextR').onclick = () => { TS.code = nextCode(); TS.age = ''; store.set('urek.testset', TS); openTestSetup(); }; $('#bTResR').onclick = () => { TEST = null; openTestResults(); };
   }
+}
+// Quality line. The score is the regularity of both channels. When the pulse wave was too weak and every pulse was found
+// by following its heart sound, the label is "fair" whatever the score, so the score is not shown and the reason is.
+function qualText() {
+  const LBL = R._LBL || R.label, anch = R.quality && R.quality.anchor === 'sound' || !!(R._series && R._series.parts.some(p => p.quality && p.quality.anchor === 'sound'));
+  return (LBL === 'fair' && anch) ? T('sq_fair') + T('sq_anch') : `${T('sq_' + LBL)} (${R.score}/100)`;
 }
 function drawMain() {
   if (!R) return;
@@ -3066,7 +3073,7 @@ function reportCanvas() {
   const A = R._assess;
   if (A) { c.fillStyle = C.ink; c.font = `800 30px ${F}`; c.fillText(T('v_' + A.level + '_t'), 60, y + 10); y += 40; c.font = `500 22px ${F}`; for (const r of reasonList(A).slice(0, 3)) { c.fillText('• ' + r, 60, y + 6); y += 30; } y += 8; }
   const qcol = { good: C.acc, fair: '#A86A12', poor: C.red }[LBL];
-  c.fillStyle = qcol; c.font = `700 30px ${F}`; c.fillText((LBL === 'poor' ? T('rep_weak') : T('sq_' + LBL)) + ` (${R.score}/100)`, 60, y + 20);
+  c.fillStyle = qcol; c.font = `700 30px ${F}`; c.fillText(LBL === 'poor' ? T('rep_weak') + ` (${R.score}/100)` : qualText(), 60, y + 20, W - 120);
   y += 60;
   const bpm = ' ' + T('bpm'), ms = ' ' + T('ms');
   const items = LBL === 'poor' ? [] : [[T('t_pulse'), fmt(m.hrPPG) + bpm], [T('t_hb'), fmt(m.hrPCG) + bpm], [T('t_s1p_rel'), fmt(m.delayMed) + ms], [T('t_sys'), fmt(m.s1s2Med) + ms], [T('t_def'), Number.isFinite(m.deficitN) ? String(m.deficitN) : '—'], [T('t_irr'), fmt(m.nRMSSD, 2)]];
