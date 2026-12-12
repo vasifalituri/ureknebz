@@ -25,6 +25,7 @@ Target use case: home monitoring after discharge for heart failure.
 2. Simulated data is always clearly labelled (SIMULATION). Never present synthetic data as real, and never invent result numbers.
 3. Poor signal means no numbers: only "please measure again" plus a tip on what to fix.
 4. Data never leaves the phone: no servers, analytics or external requests from the app. Storage is localStorage, IndexedDB and files the user saves himself.
+   One exception since v0.8.0 (founder's request, 2026-12-12): the optional AI explanation. It is off until the owner saves an own Claude API key in More. Only a press on the AI button sends a request, and only the numbers shown on the screen go out (no sound, no video, no name, no file). The key lives in localStorage and never in the repository. The AI text carries its own "not a diagnosis" line, and the app's verdict, thresholds and history never depend on it.
 5. Camera and microphone work only over HTTPS (GitHub Pages) or on localhost.
 6. Keep standard medical terms (S1, S2, PPG, systole, bpm).
 7. The app stays one static file with no frameworks unless there is a strong reason.
